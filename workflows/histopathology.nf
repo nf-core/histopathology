@@ -47,7 +47,7 @@ workflow HISTOPATHOLOGY {
     segmentation_model
     segmentation_mpp
     cytoformer_organ
-    cytoformer_segmentation_model
+    annotate_segmentations
     cell_neighborhood_radius_um
     cell_neighborhood_permutations
     cell_niche_radius_um
@@ -73,14 +73,14 @@ workflow HISTOPATHOLOGY {
         error('CytoFormer requires at least one --segmentation_model.')
     }
     def cytoformer_models = segmentation_models
-    if (cytoformer_segmentation_model != null) {
+    if (annotate_segmentations != null) {
         if (!cytoformer_organ) {
-            error('--cytoformer_segmentation_model requires --cytoformer_organ.')
+            error('--annotate_segmentations requires --cytoformer_organ.')
         }
-        cytoformer_models = cytoformer_segmentation_model.split(',', -1).collect { model -> model.trim() }.unique()
+        cytoformer_models = annotate_segmentations.split(',', -1).collect { model -> model.trim() }.unique()
         def unselected_models = cytoformer_models - segmentation_models
         if (unselected_models) {
-            error("Every --cytoformer_segmentation_model must also be selected in --segmentation_model. Missing: ${unselected_models.join(', ')}.")
+            error("Every --annotate_segmentations must also be selected in --segmentation_model. Missing: ${unselected_models.join(', ')}.")
         }
     }
     if (cell_neighborhood_radius_um != null && !segmentation_models) {

@@ -82,7 +82,7 @@ Add the `gpu` profile to your container profile, for example `-profile docker,gp
 
 Set `--cytoformer_organ` to classify the instances produced by each selected segmentation model. For example, `--segmentation_model instanseg --cytoformer_organ breast` classifies InstanSeg nuclei with the breast model head. Select the organ that applies to all slides in the run. CytoFormer crops a 56 µm field of view around each instance centroid on the original H&E image.
 
-To restrict cell typing to specific segmenters, pass a comma-separated subset of `--segmentation_model` to `--cytoformer_segmentation_model`. For example, `--segmentation_model instanseg,nulite,histoplus --cytoformer_organ heart --cytoformer_segmentation_model instanseg` runs all three segmenters and applies CytoFormer only to InstanSeg detections.
+To restrict cell typing to specific segmenters, pass a comma-separated subset of `--segmentation_model` to `--annotate_segmentations`. For example, `--segmentation_model instanseg,nulite,histoplus --cytoformer_organ heart --annotate_segmentations instanseg` runs all three segmenters and applies CytoFormer only to InstanSeg detections.
 
 Request access on Hugging Face and set the `HF_TOKEN` Nextflow secret to a read token with access. By default, each task with detected instances downloads the 2.7 GB checkpoint. Set `HF_HOME` to a shared cache visible and writable from the tasks to reuse the download. Add the `gpu` profile for CUDA inference. [CytoFormer checkpoint](https://huggingface.co/zhihuanglab/CytoFormer)
 

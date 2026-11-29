@@ -50,7 +50,7 @@ workflow NFCORE_HISTOPATHOLOGY {
         params.segmentation_model,
         params.segmentation_mpp,
         params.cytoformer_organ?.toString(),
-        params.cytoformer_segmentation_model,
+        params.annotate_segmentations,
         params.cell_neighborhood_radius_um,
         params.cell_neighborhood_permutations,
         params.cell_niche_radius_um,
