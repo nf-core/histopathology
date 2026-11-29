@@ -47,6 +47,7 @@ workflow HISTOPATHOLOGY {
     segmentation_model
     segmentation_mpp
     cytoformer_organ
+    cytoformer_segmentation_model
     cell_neighborhood_radius_um
     cell_neighborhood_permutations
     cell_niche_radius_um
@@ -70,6 +71,17 @@ workflow HISTOPATHOLOGY {
         : segmentation_model.split(',', -1).collect { model -> model.trim() }.unique()
     if (cytoformer_organ && !segmentation_models) {
         error('CytoFormer requires at least one --segmentation_model.')
+    }
+    def cytoformer_models = segmentation_models
+    if (cytoformer_segmentation_model != null) {
+        if (!cytoformer_organ) {
+            error('--cytoformer_segmentation_model requires --cytoformer_organ.')
+        }
+        cytoformer_models = cytoformer_segmentation_model.split(',', -1).collect { model -> model.trim() }.unique()
+        def unselected_models = cytoformer_models - segmentation_models
+        if (unselected_models) {
+            error("Every --cytoformer_segmentation_model must also be selected in --segmentation_model. Missing: ${unselected_models.join(', ')}.")
+        }
     }
     if (cell_neighborhood_radius_um != null && !segmentation_models) {
         error('Cell-type neighborhood enrichment requires at least one --segmentation_model.')
@@ -138,7 +150,9 @@ workflow HISTOPATHOLOGY {
 
     def ch_cell_types = channel.empty()
     if (cytoformer_organ) {
-        def ch_typing_inputs = ch_cells.combine(WSIDATA_INGEST.out.slide, by: 0)
+        def ch_typing_inputs = ch_cells
+            .filter { _meta, store -> cytoformer_models.any { model -> store.name.endsWith(".${model}.cells.zarr") } }
+            .combine(WSIDATA_INGEST.out.slide, by: 0)
         CYTOFORMER_CLASSIFY(ch_typing_inputs, cytoformer_organ)
         ch_cell_types = CYTOFORMER_CLASSIFY.out.cell_types
         ch_multiqc_files = ch_multiqc_files.mix(CYTOFORMER_CLASSIFY.out.multiqc_files)

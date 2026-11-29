@@ -114,6 +114,11 @@
                     ],
                     "description": "Enable CytoFormer cell typing with the selected organ head. Requires a segmentation model and Hugging Face model access."
                 },
+                "cytoformer_segmentation_model": {
+                    "type": "string",
+                    "pattern": "^(instanseg|cellpose|classpose|nulite|histoplus)(, *(instanseg|cellpose|classpose|nulite|histoplus))*$",
+                    "description": "Comma-separated subset of --segmentation_model to classify with CytoFormer. Requires --cytoformer_organ. By default, CytoFormer classifies detections from all selected segmentation models."
+                },
                 "cell_neighborhood_radius_um": {
                     "type": "number",
                     "exclusiveMinimum": 0,
