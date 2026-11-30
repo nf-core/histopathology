@@ -18,7 +18,8 @@ process LAZYSLIDE_CELLS {
             : 'community.wave.seqera.io/library/pip_python_pytorch-cpu_torchvision_pruned:f370c42ba94e2284'}"
 
     input:
-    tuple val(meta), path(slide, stageAs: 'source.zarr'), path(original, stageAs: 'original.zarr'), path(tiles, stageAs: 'tiles.zarr'), val(model), val(method_options)
+    tuple val(meta), path(slide, stageAs: 'source.zarr'), path(original, stageAs: 'original.zarr'), path(tiles, stageAs: 'tiles.zarr')
+    tuple val(model), val(model_options)
 
     output:
     tuple val(meta), path("${prefix}.${model}.cells.zarr"), emit: cells

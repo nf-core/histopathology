@@ -41,7 +41,8 @@ nextflow_process {
                 script "../../findtissues/main.nf"
                 process {
                     """
-                    input[0] = WSIDATA_INGEST.out.slide.filter { meta, slide -> meta.id != 'original' }.map { meta, slide -> [meta, slide, 'otsu'] }
+                    input[0] = WSIDATA_INGEST.out.slide.filter { meta, slide -> meta.id != 'original' }
+                    input[1] = 'otsu'
                     """
                 }
             }
@@ -64,7 +65,7 @@ nextflow_process {
                 """
                 def tiles = LAZYSLIDE_TILETISSUES.out.tiles.map { meta, store, _pixels -> [meta, store] }
                 def ch_original = WSIDATA_INGEST.out.slide.filter { meta, slide -> meta.id == 'original' }.map { meta, slide -> slide }
-                input[0] = WSIDATA_INGEST.out.slide.filter { meta, slide -> meta.id != 'original' }.join(tiles).combine(ch_original).flatMap { meta, slide, grid, raw ->
+                def inputs = WSIDATA_INGEST.out.slide.filter { meta, slide -> meta.id != 'original' }.join(tiles).combine(ch_original).flatMap { meta, slide, grid, raw ->
                     if (meta.id == 'tissue') {
                         return [
                             [meta, slide, raw, grid, 'instanseg', [:]],
@@ -72,7 +73,12 @@ nextflow_process {
                         ]
                     }
                     [[meta, slide, slide, grid, 'instanseg', [:]]]
+                }.multiMap { meta, slide, raw, grid, model, options ->
+                    data: tuple(meta, slide, raw, grid)
+                    settings: tuple(model, options)
                 }
+                input[0] = inputs.data
+                input[1] = inputs.settings
                 """
             }
         }

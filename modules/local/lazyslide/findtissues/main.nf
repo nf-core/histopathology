@@ -8,7 +8,8 @@ process LAZYSLIDE_FINDTISSUES {
         : 'community.wave.seqera.io/library/pip_python_pytorch-cpu_torchvision_pruned:f73e7431e9863fc5'}"
 
     input:
-    tuple val(meta), path(slide, stageAs: 'source.zarr'), val(method)
+    tuple val(meta), path(slide, stageAs: 'source.zarr')
+    val method
 
     output:
     tuple val(meta), path("${mask_prefix}.tissue.zarr"), val(method), emit: mask

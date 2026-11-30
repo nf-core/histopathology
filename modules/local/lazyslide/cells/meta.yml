@@ -27,11 +27,11 @@ input:
         type: directory
         description: Matching SpatialData store with tile and tissue shapes and the tile specification.
         pattern: "*.tiles.zarr"
-    - model:
+  - - model:
         type: string
         description: LazySlide segmentation model.
         enum: [instanseg, cellpose, classpose, nulite, histoplus]
-    - method_options:
+    - model_options:
         type: map
         description: Model-specific keyword arguments. Use an empty map for defaults.
 output:

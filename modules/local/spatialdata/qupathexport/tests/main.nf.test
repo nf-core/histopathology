@@ -40,7 +40,8 @@ nextflow_process {
                 script "../../../lazyslide/findtissues/main.nf"
                 process {
                     """
-                    input[0] = WSIDATA_INGEST.out.slide.map { meta, slide -> [meta, slide, 'otsu'] }
+                    input[0] = WSIDATA_INGEST.out.slide
+                    input[1] = 'otsu'
                     """
                 }
             }

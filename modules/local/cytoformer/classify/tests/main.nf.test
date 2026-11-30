@@ -24,9 +24,14 @@ nextflow_process {
                 script "../../../lazyslide/cells/main.nf"
                 process {
                     """
-                    input[0] = WSIDATA_INGEST.out.slide
+                    def inputs = WSIDATA_INGEST.out.slide
                         .combine(channel.of('instanseg', 'classpose'))
-                        .map { meta, slide, model -> [meta, slide, slide, slide, model, [:]] }
+                        .multiMap { meta, slide, model ->
+                            data: tuple(meta, slide, slide, slide)
+                            settings: tuple(model, [:])
+                        }
+                    input[0] = inputs.data
+                    input[1] = inputs.settings
                     """
                 }
             }

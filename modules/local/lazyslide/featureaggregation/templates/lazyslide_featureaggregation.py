@@ -20,7 +20,7 @@ from spatialdata import read_zarr
 sample = "${meta.id}"
 tile_model = "${tile_model}"
 method = "${method}"
-method_options = json.loads(${groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(method_options))})
+method_options = json.loads(${groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(model_options))})
 if method_options and method in {"mean", "median", "max"}:
     raise ValueError(f"Pooling method {method} takes no method options.")
 managed = {
