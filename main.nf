@@ -49,6 +49,7 @@ workflow NFCORE_HISTOPATHOLOGY {
         params.grandqc_variant,
         params.segmentation_model,
         params.segmentation_mpp,
+        params.method_options,
         params.cytoformer_organ?.toString(),
         params.annotate_segmentations,
         params.cell_neighborhood_radius_um,

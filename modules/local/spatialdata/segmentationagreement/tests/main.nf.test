@@ -48,7 +48,7 @@ nextflow_process {
                     """
                     def tiles = LAZYSLIDE_TILETISSUES.out.tiles.map { meta, store, _pixels -> [meta, store] }
                     input[0] = WSIDATA_INGEST.out.slide.join(tiles).map { meta, slide, grid ->
-                        [meta, slide, slide, grid, 'instanseg']
+                        [meta, slide, slide, grid, 'instanseg', [:]]
                     }
                     """
                 }

@@ -26,7 +26,7 @@ nextflow_process {
                     """
                     input[0] = WSIDATA_INGEST.out.slide
                         .combine(channel.of('instanseg', 'classpose'))
-                        .map { meta, slide, model -> [meta, slide, slide, slide, model] }
+                        .map { meta, slide, model -> [meta, slide, slide, slide, model, [:]] }
                     """
                 }
             }
