@@ -83,8 +83,8 @@
                 "segmentation_model": {
                     "type": "string",
                     "default": "none",
-                    "pattern": "^(none|(instanseg|cellpose|classpose|nulite|histoplus)(, *(instanseg|cellpose|classpose|nulite|histoplus))*)$",
-                    "description": "Comma-separated models for instance segmentation: instanseg, cellpose, classpose, nulite, or histoplus. Use none to skip segmentation."
+                    "pattern": "^(none|(instanseg|cellpose|classpose|nulite|histoplus|pathosam)(, *(instanseg|cellpose|classpose|nulite|histoplus|pathosam))*)$",
+                    "description": "Comma-separated models for instance segmentation: instanseg, cellpose, classpose, nulite, histoplus, or pathosam. Use none to skip segmentation."
                 },
                 "segmentation_mpp": {
                     "type": "number",
@@ -116,7 +116,7 @@
                 },
                 "annotate_segmentations": {
                     "type": "string",
-                    "pattern": "^(instanseg|cellpose|classpose|nulite|histoplus)(, *(instanseg|cellpose|classpose|nulite|histoplus))*$",
+                    "pattern": "^(instanseg|cellpose|classpose|nulite|histoplus|pathosam)(, *(instanseg|cellpose|classpose|nulite|histoplus|pathosam))*$",
                     "description": "Comma-separated subset of --segmentation_model to classify with CytoFormer. Requires --cytoformer_organ. By default, CytoFormer classifies detections from all selected segmentation models."
                 },
                 "cell_neighborhood_radius_um": {

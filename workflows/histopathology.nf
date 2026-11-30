@@ -146,7 +146,7 @@ workflow HISTOPATHOLOGY {
     def ch_cells = channel.empty()
     def ch_segmentation_agreement = channel.empty()
     if (segmentation_models) {
-        def unsupported_models = segmentation_models - ['instanseg', 'cellpose', 'classpose', 'nulite', 'histoplus']
+        def unsupported_models = segmentation_models - ['instanseg', 'cellpose', 'classpose', 'nulite', 'histoplus', 'pathosam']
         if (unsupported_models) {
             error("Unsupported segmentation models: ${unsupported_models.join(', ')}.")
         }

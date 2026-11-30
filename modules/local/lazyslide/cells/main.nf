@@ -44,7 +44,7 @@ process LAZYSLIDE_CELLS {
     if (!(prefix ==~ /[A-Za-z0-9_][A-Za-z0-9_.-]*/)) {
         error("Unsafe output prefix: ${prefix}")
     }
-    if (!(model in ['instanseg', 'cellpose', 'classpose', 'nulite', 'histoplus'])) {
+    if (!(model in ['instanseg', 'cellpose', 'classpose', 'nulite', 'histoplus', 'pathosam'])) {
         error("Unsupported segmentation model: ${model}")
     }
     template('lazyslide_cells.py')

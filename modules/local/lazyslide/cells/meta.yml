@@ -30,7 +30,7 @@ input:
   - - model:
         type: string
         description: LazySlide segmentation model.
-        enum: [instanseg, cellpose, classpose, nulite, histoplus]
+        enum: [instanseg, cellpose, classpose, nulite, histoplus, pathosam]
     - model_options:
         type: map
         description: Model-specific keyword arguments. Use an empty map for defaults.

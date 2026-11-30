@@ -22,6 +22,7 @@ workflow SEGMENTATION {
         classpose: 256,
         nulite: 256,
         histoplus: 224,
+        pathosam: 384,
     ]
     def selected_models = tile_sizes.keySet().findAll { model -> model in models }
     def selected_sizes = selected_models.collect { model -> tile_sizes[model] }.unique()

@@ -63,10 +63,11 @@ Set `--segmentation_model instanseg` to segment nuclei. Segmentation uses the no
 | `classpose` | Instances with cell-type labels             | 256 × 256 px |
 | `nulite`    | Nuclei with cell-type labels                | 256 × 256 px |
 | `histoplus` | Nuclei with cell-type labels                | 224 × 224 px |
+| `pathosam`  | Nuclei                                      | 384 × 384 px |
 
 Set `--segmentation_mpp` to choose the tile resolution for all selected segmentation models. The default is 0.5 µm/px with 12.5% overlap. Use a resolution compatible with each selected checkpoint and supply calibrated slides scanned at that resolution or finer. Selected models with the same tile size share a grid. The pipeline reuses the regular grid if its size, MPP, and overlap match the model settings. For example, `--tile_px 512 --tile_mpp 0.5 --tile_overlap 0.125` shares the grid between InstanSeg and tile QC at the default segmentation resolution.
 
-InstanSeg, Cellpose, Classpose, and NuLite load public weights on the compute worker. By default, Classpose uses the CoNIC checkpoint, which expects 0.5 µm/px.
+InstanSeg, Cellpose, Classpose, NuLite, and PathoSAM load public weights on the compute worker. PathoSAM uses the ViT-B histopathology checkpoint and μSAM’s automatic instance segmentation decoder. By default, Classpose uses the CoNIC checkpoint, which expects 0.5 µm/px.
 
 For HistoPLUS, request access on the [model page](https://huggingface.co/Owkin-Bioptimus/histoplus) and store a Hugging Face read token with access to the repository as the `HF_TOKEN` [Nextflow secret](https://docs.seqera.io/nextflow/secrets). By default, LazySlide downloads the 20× checkpoint on the compute worker.
 
@@ -157,7 +158,7 @@ slide_embedding_options:
     compile: true
 ```
 
-- **Segmentation** uses the loaded checkpoint's inference keywords for InstanSeg, Cellpose evaluation keywords for Cellpose, and LazySlide model constructor keywords for Classpose, NuLite, and HistoPLUS.
+- **Segmentation** uses the loaded checkpoint's inference keywords for InstanSeg, Cellpose evaluation keywords for Cellpose, LazySlide model constructor keywords for Classpose, NuLite, and HistoPLUS, and μSAM mask generation keywords such as `foreground_threshold` and `min_size` for PathoSAM.
 - **Classification** uses `batch_size` for CytoFormer. The method option takes precedence over the module's `ext.args` setting.
 - **Tile embedding** uses [LazySlide feature extraction keywords](https://lazyslide.readthedocs.io/en/stable/api/_autogen/lazyslide.tl.feature_extraction.html). Use `load_kws` for encoder-loading options accepted by the backend. The method's `batch_size` overrides `--embedding_batch_size`.
 - **Slide embedding** uses [LazySlide feature aggregation keywords](https://lazyslide.readthedocs.io/en/stable/api/_autogen/lazyslide.tl.feature_aggregation.html), such as `compile` for a learned encoder. The mean, median, and max pooling methods take no options.
