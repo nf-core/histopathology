@@ -158,28 +158,25 @@
             "type": "object",
             "description": "Configure selected segmentation, classification, and embedding methods.",
             "properties": {
-                "method_options": {
+                "segmentation_options": {
                     "type": "object",
-                    "description": "Method-specific keyword arguments. Set these in a Nextflow params file.",
-                    "additionalProperties": false,
-                    "properties": {
-                        "segmentation": {
-                            "type": "object",
-                            "additionalProperties": { "type": "object" }
-                        },
-                        "classification": {
-                            "type": "object",
-                            "additionalProperties": { "type": "object" }
-                        },
-                        "tile_embedding": {
-                            "type": "object",
-                            "additionalProperties": { "type": "object" }
-                        },
-                        "slide_embedding": {
-                            "type": "object",
-                            "additionalProperties": { "type": "object" }
-                        }
-                    }
+                    "description": "Keyword arguments keyed by selected segmentation model.",
+                    "additionalProperties": { "type": "object" }
+                },
+                "classification_options": {
+                    "type": "object",
+                    "description": "Keyword arguments keyed by selected cell classifier.",
+                    "additionalProperties": { "type": "object" }
+                },
+                "tile_embedding_options": {
+                    "type": "object",
+                    "description": "Keyword arguments keyed by selected tile encoder.",
+                    "additionalProperties": { "type": "object" }
+                },
+                "slide_embedding_options": {
+                    "type": "object",
+                    "description": "Keyword arguments keyed by selected slide embedding method.",
+                    "additionalProperties": { "type": "object" }
                 }
             }
         },
