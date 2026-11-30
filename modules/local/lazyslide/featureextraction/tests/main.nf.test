@@ -32,7 +32,8 @@ nextflow_process {
                 script "../../findtissues/main.nf"
                 process {
                     """
-                    input[0] = WSIDATA_INGEST.out.slide.map { meta, slide -> [meta, slide, 'otsu'] }
+                    input[0] = WSIDATA_INGEST.out.slide
+                    input[1] = 'otsu'
                     """
                 }
             }
@@ -54,10 +55,8 @@ nextflow_process {
             process {
                 """
                 def tiles = LAZYSLIDE_TILETISSUES.out.tiles.map { meta, store, _pixels -> [meta, store] }
-                input[0] = WSIDATA_INGEST.out.slide.join(tiles).map { meta, slide, grid ->
-                    [meta, slide, grid, 'resnet50', [batch_size: 2]]
-                }
-                input[1] = 8
+                input[0] = WSIDATA_INGEST.out.slide.join(tiles)
+                input[1] = tuple('resnet50', [batch_size: 2], 8)
                 """
             }
         }

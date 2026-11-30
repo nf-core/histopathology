@@ -37,7 +37,14 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = WSIDATA_INGEST.out.slide.combine(channel.of('otsu', 'entropy', 'grandqc-tissue'))
+                def inputs = WSIDATA_INGEST.out.slide
+                    .combine(channel.of('otsu', 'entropy', 'grandqc-tissue'))
+                    .multiMap { meta, slide, method ->
+                        data: tuple(meta, slide)
+                        settings: method
+                    }
+                input[0] = inputs.data
+                input[1] = inputs.settings
                 """
             }
         }

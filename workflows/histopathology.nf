@@ -109,8 +109,13 @@ workflow HISTOPATHOLOGY {
     }
     WSIDATA_INGEST(ch_ingest)
     def tissue_methods = tissue_segmentation_method.split(',', -1).collect { method -> method.trim() }.unique()
-    def ch_tissue_inputs = WSIDATA_INGEST.out.slide.combine(channel.fromList(tissue_methods))
-    LAZYSLIDE_FINDTISSUES(ch_tissue_inputs)
+    def ch_tissue_inputs = WSIDATA_INGEST.out.slide
+        .combine(channel.fromList(tissue_methods))
+        .multiMap { meta, slide, method ->
+            data: tuple(meta, slide)
+            settings: method
+        }
+    LAZYSLIDE_FINDTISSUES(ch_tissue_inputs.data, ch_tissue_inputs.settings)
 
     def ch_primary_masks = LAZYSLIDE_FINDTISSUES.out.mask
         .filter { _meta, _mask, method -> method == tissue_methods[0] }
@@ -268,9 +273,13 @@ workflow HISTOPATHOLOGY {
                 .combine(ch_analysis_slides, by: 0)
                 .flatMap { meta, store, model, slide ->
                     slide_methods.findAll { method -> method in pooling_methods || slide_pairs[method].tile_model == model }
-                        .collect { method -> [meta, store, slide, model, method, method_options?.slide_embedding?.get(method) ?: [:]] }
+                        .collect { method -> tuple(meta, store, slide, model, method) }
                 }
-            LAZYSLIDE_FEATUREAGGREGATION(ch_slide_inputs)
+                .multiMap { meta, store, slide, model, method ->
+                    data: tuple(meta, store, slide, model)
+                    settings: tuple(method, method_options?.slide_embedding?.get(method) ?: [:])
+                }
+            LAZYSLIDE_FEATUREAGGREGATION(ch_slide_inputs.data, ch_slide_inputs.settings)
             ch_slide_embeddings = LAZYSLIDE_FEATUREAGGREGATION.out.embeddings
         }
     }

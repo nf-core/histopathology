@@ -24,7 +24,7 @@ from zarr.storage import FsspecStore
 
 name = "${model}"
 device = "${task.accelerator ? 'cuda' : 'cpu'}"
-method_options = json.loads(${groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(method_options))})
+method_options = json.loads(${groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(model_options))})
 managed = {
     "wsi", "model", "model_path", "model_name", "jit", "token", "transform", "device",
     "tile_key", "key_added", "return_features", "dense",

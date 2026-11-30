@@ -26,10 +26,10 @@ input:
     - tile_model:
         type: string
         description: Encoder used to generate the tile embeddings.
-    - method:
+  - - method:
         type: string
         description: Pooling reduction or learned slide encoder.
-    - method_options:
+    - model_options:
         type: map
         description: Feature aggregation keyword arguments for the selected method.
 output:

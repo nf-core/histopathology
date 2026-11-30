@@ -47,10 +47,12 @@ workflow SEGMENTATION {
         .map { meta, slide, original, tiles, pixels -> tuple(pixels, meta, slide, original, tiles) }
     def ch_inputs = ch_grids
         .combine(ch_models, by: 0)
-        .map { _pixels, meta, slide, original, tiles, model ->
-            tuple(meta, slide, original, tiles, model, model_options[model] ?: [:])
+        .multiMap { _pixels, meta, slide, original, tiles, model ->
+            data: tuple(meta, slide, original, tiles)
+            settings: tuple(model, model_options[model] ?: [:])
         }
-    LAZYSLIDE_CELLS(ch_inputs)
+    // Both process inputs come directly from the same multiMap to preserve task pairing.
+    LAZYSLIDE_CELLS(ch_inputs.data, ch_inputs.settings)
 
     def ch_agreement = channel.empty()
     def ch_multiqc_files = LAZYSLIDE_CELLS.out.multiqc_files.mix(LAZYSLIDE_CELLS.out.cell_types_multiqc)
