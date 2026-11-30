@@ -135,27 +135,26 @@ When you select a paired tile encoder explicitly as well, the pipeline extracts 
 
 ## Method-specific options
 
-To tune individual methods, add their keyword arguments under `method_options` in a YAML file and pass it with `-params-file`. Select the methods with the existing pipeline parameters.
+To tune individual methods, add their keyword arguments to the corresponding options map in a YAML file and pass it with `-params-file`. Select the methods with the existing pipeline parameters.
 
 ```yaml
-method_options:
-  segmentation:
-    instanseg:
-      seed_threshold: 0.45
-      min_size: 12
-    classpose:
-      cellprob_threshold: -0.2
-  classification:
-    cytoformer:
-      batch_size: 8
-  tile_embedding:
-    resnet50:
-      batch_size: 32
-    uni:
-      batch_size: 4
-  slide_embedding:
-    titan:
-      compile: true
+segmentation_options:
+  instanseg:
+    seed_threshold: 0.45
+    min_size: 12
+  classpose:
+    cellprob_threshold: -0.2
+classification_options:
+  cytoformer:
+    batch_size: 8
+tile_embedding_options:
+  resnet50:
+    batch_size: 32
+  uni:
+    batch_size: 4
+slide_embedding_options:
+  titan:
+    compile: true
 ```
 
 - **Segmentation** uses the loaded checkpoint's inference keywords for InstanSeg, Cellpose evaluation keywords for Cellpose, and LazySlide model constructor keywords for Classpose, NuLite, and HistoPLUS.
