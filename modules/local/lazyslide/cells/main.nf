@@ -9,13 +9,22 @@ process LAZYSLIDE_CELLS {
         }
         "${moduleDir}/${task.accelerator ? 'environment.cuda.yml' : 'environment.yml'}"
     }
-    container "${task.accelerator
-        ? ((task.arch ?: System.getProperty('os.arch')) in ['aarch64', 'arm64', 'linux/aarch64', 'linux/arm64', 'linux/arm64/v8']
-            ? 'community.wave.seqera.io/library/pip_python_cellpose_dask_pruned:d21e545f93f33ca3'
-            : 'community.wave.seqera.io/library/pip_python_cellpose_dask_pruned:922892ee7666738d')
-        : workflow.containerEngine in ['singularity', 'apptainer'] && !task.ext.singularity_pull_docker_container
-            ? 'https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/30/303a9fde68906168a9d87747014aad1ffcd8275d90de3449169d88db617e478f/data'
-            : 'community.wave.seqera.io/library/pip_python_pytorch-cpu_torchvision_pruned:f370c42ba94e2284'}"
+    container {
+        def arm64 = (task.arch ?: System.getProperty('os.arch')) in ['aarch64', 'arm64', 'linux/aarch64', 'linux/arm64', 'linux/arm64/v8']
+        if (task.accelerator) {
+            return arm64
+                ? 'community.wave.seqera.io/library/bioimage-cpp_pip_python_cellpose_pruned:0e0b1d8abab7cb51'
+                : 'community.wave.seqera.io/library/bioimage-cpp_pip_python_cellpose_pruned:1e3f473dd7ffcfe0'
+        }
+        if (workflow.containerEngine in ['singularity', 'apptainer'] && !task.ext.singularity_pull_docker_container) {
+            return arm64
+                ? 'https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/de/de4348a7cecf04fd9c59fb4db22ce85e9122e3dfed5c7b963181ab9c86d44d0f/data'
+                : 'https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/d6/d6fcba78bc3cbbb8c485844c567dc3b5bc47324bdc9298ce4dac95fd3a2aca53/data'
+        }
+        arm64
+            ? 'community.wave.seqera.io/library/bioimage-cpp_pip_python_pytorch-cpu_pruned:9a36a7d5c6036dbb'
+            : 'community.wave.seqera.io/library/bioimage-cpp_pip_python_pytorch-cpu_pruned:cf0f821cddf36980'
+    }
 
     input:
     tuple val(meta), path(slide, stageAs: 'source.zarr'), path(original, stageAs: 'original.zarr'), path(tiles, stageAs: 'tiles.zarr')
