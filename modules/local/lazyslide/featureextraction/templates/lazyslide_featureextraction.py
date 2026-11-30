@@ -3,6 +3,7 @@
 import json
 import os
 from importlib.metadata import version
+from inspect import Parameter, signature
 from pathlib import Path
 
 os.environ.setdefault("HF_HOME", str(Path(".huggingface").resolve()))
@@ -23,6 +24,20 @@ from zarr.storage import FsspecStore
 
 name = "${model}"
 device = "${task.accelerator ? 'cuda' : 'cpu'}"
+method_options = json.loads(${groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(method_options))})
+managed = {
+    "wsi", "model", "model_path", "model_name", "jit", "token", "transform", "device",
+    "tile_key", "key_added", "return_features", "dense",
+}
+accepted = {
+    name for name, param in signature(tl.feature_extraction).parameters.items()
+    if param.kind in (Parameter.POSITIONAL_OR_KEYWORD, Parameter.KEYWORD_ONLY)
+} - managed
+if unknown := method_options.keys() - accepted:
+    raise ValueError(f"Unsupported tile embedding options for {name}: {', '.join(sorted(unknown))}.")
+options = {"batch_size": int("${batch}"), "pbar": False, **method_options}
+if type(options["batch_size"]) is not int or options["batch_size"] < 1:
+    raise ValueError("Tile embedding batch_size must be a positive integer.")
 encoder_class = MODEL_REGISTRY.get(name)
 if name != "resnet50" and (
     name not in list_models("vision") + list_models("multimodal")
@@ -48,9 +63,8 @@ if tile_count:
         model=encoder,
         tile_key="tiles",
         key_added=key,
-        batch_size=int("${batch}"),
         device=device,
-        pbar=False,
+        **options,
     )
     tables[key] = wsi.tables[key]
 
@@ -63,6 +77,8 @@ attrs = {
         "tile_count": tile_count,
     },
 }
+if method_options:
+    attrs["tile_embeddings"]["method_options"] = method_options
 spatial_data = SpatialData(shapes=dict(grid.shapes), tables=tables, attrs=attrs)
 output_path = Path("${prefix}.${model}.embeddings.zarr")
 zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})

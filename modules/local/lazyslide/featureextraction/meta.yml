@@ -26,6 +26,9 @@ input:
     - model:
         type: string
         description: Pretrained tile encoder.
+    - method_options:
+        type: map
+        description: Feature extraction keyword arguments for the selected encoder.
   - batch_size:
       type: integer
       description: Number of tiles per inference batch.

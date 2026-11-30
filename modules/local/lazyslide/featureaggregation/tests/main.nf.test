@@ -17,7 +17,7 @@ nextflow_process {
                 def slide = java.nio.file.Files.createDirectory(root.resolve('sample.zarr'))
                 def tiles = java.nio.file.Files.createDirectory(root.resolve('sample.titan.embeddings.zarr'))
                 input[0] = channel.of('mean', 'titan').map { method ->
-                    [[id: 'sample'], tiles, slide, 'titan', method]
+                    [[id: 'sample'], tiles, slide, 'titan', method, [:]]
                 }
                 """
             }

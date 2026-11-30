@@ -32,6 +32,13 @@ include { methodsDescriptionText } from '../subworkflows/local/utils_nfcore_hist
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 
+def check_method_options(stage, options, methods) {
+    def unused = (options?.keySet() ?: []) - methods
+    if (unused) {
+        error("Unselected methods in --method_options.${stage}: ${unused.join(', ')}.")
+    }
+}
+
 workflow HISTOPATHOLOGY {
 
     take:
@@ -70,6 +77,8 @@ workflow HISTOPATHOLOGY {
     def segmentation_models = (!segmentation_model || segmentation_model == 'none')
         ? []
         : segmentation_model.split(',', -1).collect { model -> model.trim() }.unique()
+    check_method_options('segmentation', method_options?.segmentation, segmentation_models)
+    check_method_options('classification', method_options?.classification, cytoformer_organ ? ['cytoformer'] : [])
     if (cytoformer_organ && !segmentation_models) {
         error('CytoFormer requires at least one --segmentation_model.')
     }
@@ -155,7 +164,7 @@ workflow HISTOPATHOLOGY {
         def ch_typing_inputs = ch_cells
             .filter { _meta, store -> cytoformer_models.any { model -> store.name.endsWith(".${model}.cells.zarr") } }
             .combine(WSIDATA_INGEST.out.slide, by: 0)
-        CYTOFORMER_CLASSIFY(ch_typing_inputs, cytoformer_organ)
+        CYTOFORMER_CLASSIFY(ch_typing_inputs, cytoformer_organ, method_options?.classification?.cytoformer ?: [:])
         ch_cell_types = CYTOFORMER_CLASSIFY.out.cell_types
         ch_multiqc_files = ch_multiqc_files.mix(CYTOFORMER_CLASSIFY.out.multiqc_files)
     }
@@ -213,6 +222,8 @@ workflow HISTOPATHOLOGY {
         [(pair.tile_model): pair.grid]
     }
     embedding_models = (embedding_models + required_grids.keySet()).unique()
+    check_method_options('tile_embedding', method_options?.tile_embedding, embedding_models)
+    check_method_options('slide_embedding', method_options?.slide_embedding, slide_methods)
     if (slide_methods && !embedding_models) {
         error('Slide pooling requires --embedding_model or a learned --slide_embedding_method.')
     }
@@ -241,6 +252,7 @@ workflow HISTOPATHOLOGY {
             embedding_models,
             embedding_batch_size,
             required_grids,
+            method_options?.tile_embedding ?: [:],
         )
         ch_embeddings = TILE_EMBEDDINGS.out.embeddings.map { meta, store, _model -> [meta, store] }
         if (tissue_domain_resolution != null) {
@@ -256,7 +268,7 @@ workflow HISTOPATHOLOGY {
                 .combine(ch_analysis_slides, by: 0)
                 .flatMap { meta, store, model, slide ->
                     slide_methods.findAll { method -> method in pooling_methods || slide_pairs[method].tile_model == model }
-                        .collect { method -> [meta, store, slide, model, method] }
+                        .collect { method -> [meta, store, slide, model, method, method_options?.slide_embedding?.get(method) ?: [:]] }
                 }
             LAZYSLIDE_FEATUREAGGREGATION(ch_slide_inputs)
             ch_slide_embeddings = LAZYSLIDE_FEATUREAGGREGATION.out.embeddings

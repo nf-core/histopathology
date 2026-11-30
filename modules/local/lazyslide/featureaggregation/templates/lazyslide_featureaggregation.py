@@ -3,6 +3,7 @@
 import json
 import os
 from importlib.metadata import version
+from inspect import signature
 from pathlib import Path
 
 os.environ.setdefault("HF_HOME", str(Path(".huggingface").resolve()))
@@ -19,6 +20,17 @@ from spatialdata import read_zarr
 sample = "${meta.id}"
 tile_model = "${tile_model}"
 method = "${method}"
+method_options = json.loads(${groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(method_options))})
+if method_options and method in {"mean", "median", "max"}:
+    raise ValueError(f"Pooling method {method} takes no method options.")
+managed = {
+    "wsi", "feature_key", "layer_key", "encoder", "device", "tile_key",
+    "agg_by", "agg_key", "by",
+}
+accepted = signature(tl.feature_aggregation).parameters.keys() - managed
+if unknown := method_options.keys() - accepted:
+    raise ValueError(f"Unsupported slide embedding options for {method}: {', '.join(sorted(unknown))}.")
+options = {"amp": False, "compile": False, **method_options}
 store = read_zarr("embeddings.zarr")
 tile_info = store.attrs["tile_embeddings"]
 tile_count = tile_info["tile_count"]
@@ -55,8 +67,7 @@ if tile_count:
         feature_key=key,
         encoder=method,
         device="cpu",
-        amp=False,
-        compile=False,
+        **options,
     )
     aggregated = np.asarray(table.uns["agg_ops"]["agg_slide"]["features"], dtype=np.float32)
     if aggregated.ndim != 2 or aggregated.shape[0] != 1 or not np.isfinite(aggregated).all():
@@ -69,6 +80,8 @@ result.uns["slide_embedding"] = {
     "method": method,
     "tile_count": tile_count,
 }
+if method_options:
+    result.uns["slide_embedding"]["method_options"] = method_options
 if tile_count:
     result.uns["tile_spec"] = store.attrs["tile_spec"]["tiles"]
 result.write_h5ad("${prefix}.${tile_model}.${method}.slide_embedding.h5ad")

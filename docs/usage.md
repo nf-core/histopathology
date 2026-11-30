@@ -66,21 +66,9 @@ Set `--segmentation_model instanseg` to segment nuclei. Segmentation uses the no
 
 Set `--segmentation_mpp` to choose the tile resolution for all selected segmentation models. The default is 0.5 µm/px with 12.5% overlap. Use a resolution compatible with each selected checkpoint and supply calibrated slides scanned at that resolution or finer. Selected models with the same tile size share a grid. The pipeline reuses the regular grid if its size, MPP, and overlap match the model settings. For example, `--tile_px 512 --tile_mpp 0.5 --tile_overlap 0.125` shares the grid between InstanSeg and tile QC at the default segmentation resolution.
 
-InstanSeg, Cellpose, Classpose, and NuLite load their public default weights on the compute worker. Classpose uses the CoNIC checkpoint, which expects 0.5 µm/px.
+InstanSeg, Cellpose, Classpose, and NuLite load public weights on the compute worker. By default, Classpose uses the CoNIC checkpoint, which expects 0.5 µm/px.
 
-To tune InstanSeg inference, add its keyword arguments under `method_options` in a YAML file and pass it with `-params-file`.
-
-```yaml
-method_options:
-  segmentation:
-    instanseg:
-      seed_threshold: 0.45
-      min_size: 12
-```
-
-The loaded InstanSeg checkpoint defines which inference keywords it accepts. Omitted options use the checkpoint defaults. The segmentation store records supplied overrides under `segmentation.inference_options`.
-
-For HistoPLUS, request access on the [model page](https://huggingface.co/Owkin-Bioptimus/histoplus) and store a Hugging Face read token with access to the repository as the `HF_TOKEN` [Nextflow secret](https://docs.seqera.io/nextflow/secrets). LazySlide downloads the 20× checkpoint on the compute worker.
+For HistoPLUS, request access on the [model page](https://huggingface.co/Owkin-Bioptimus/histoplus) and store a Hugging Face read token with access to the repository as the `HF_TOKEN` [Nextflow secret](https://docs.seqera.io/nextflow/secrets). By default, LazySlide downloads the 20× checkpoint on the compute worker.
 
 For AWS Batch, launch through Seqera Platform with the secret configured in the workspace.
 
@@ -144,6 +132,38 @@ Learned methods select their paired tile encoder and non-overlapping grid automa
 | `titan`        | `titan` (CONCH v1.5)  | 512 px    | 0.5 µm/px  |
 
 When you select a paired tile encoder explicitly as well, the pipeline extracts its features once at the learned method's grid settings. Request access to any gated tile or slide models and set the `HF_TOKEN` Nextflow secret. Slide aggregation runs on CPU.
+
+## Method-specific options
+
+To tune individual methods, add their keyword arguments under `method_options` in a YAML file and pass it with `-params-file`. Select the methods with the existing pipeline parameters.
+
+```yaml
+method_options:
+  segmentation:
+    instanseg:
+      seed_threshold: 0.45
+      min_size: 12
+    classpose:
+      cellprob_threshold: -0.2
+  classification:
+    cytoformer:
+      batch_size: 8
+  tile_embedding:
+    resnet50:
+      batch_size: 32
+    uni:
+      batch_size: 4
+  slide_embedding:
+    titan:
+      compile: true
+```
+
+- **Segmentation** uses the loaded checkpoint's inference keywords for InstanSeg, Cellpose evaluation keywords for Cellpose, and LazySlide model constructor keywords for Classpose, NuLite, and HistoPLUS.
+- **Classification** uses `batch_size` for CytoFormer. The method option takes precedence over the module's `ext.args` setting.
+- **Tile embedding** uses [LazySlide feature extraction keywords](https://lazyslide.readthedocs.io/en/stable/api/_autogen/lazyslide.tl.feature_extraction.html). Use `load_kws` for encoder-loading options accepted by the backend. The method's `batch_size` overrides `--embedding_batch_size`.
+- **Slide embedding** uses [LazySlide feature aggregation keywords](https://lazyslide.readthedocs.io/en/stable/api/_autogen/lazyslide.tl.feature_aggregation.html), such as `compile` for a learned encoder. The mean, median, and max pooling methods take no options.
+
+The pipeline manages task inputs, outputs, tiling, device, and credentials. Each task receives only its own method's options and records the supplied overrides in its output metadata. When resuming, a change to one method's options invalidates that method's tasks and downstream tasks that consume the changed outputs.
 
 ## Tissue domain maps
 

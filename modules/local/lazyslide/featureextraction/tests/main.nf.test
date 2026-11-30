@@ -55,7 +55,7 @@ nextflow_process {
                 """
                 def tiles = LAZYSLIDE_TILETISSUES.out.tiles.map { meta, store, _pixels -> [meta, store] }
                 input[0] = WSIDATA_INGEST.out.slide.join(tiles).map { meta, slide, grid ->
-                    [meta, slide, grid, 'resnet50']
+                    [meta, slide, grid, 'resnet50', [batch_size: 2]]
                 }
                 input[1] = 8
                 """
@@ -70,6 +70,7 @@ nextflow_process {
                 def attrs = path(root.resolve('zarr.json').toString()).json.attributes
                 def tileCount = attrs.tile_embeddings.tile_count
                 assert attrs.tile_embeddings.model == 'resnet50'
+                assert attrs.tile_embeddings.method_options == [batch_size: 2]
                 assert (tileCount > 0) == (meta.id == 'tissue')
                 def table = root.resolve('tables/resnet50_tiles')
                 assert java.nio.file.Files.isDirectory(table) == (meta.id == 'tissue')

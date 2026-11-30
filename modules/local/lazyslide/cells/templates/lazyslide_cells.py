@@ -5,6 +5,7 @@ import json
 import os
 from html import escape
 from importlib.metadata import version
+from inspect import signature
 from io import BytesIO
 from pathlib import Path
 
@@ -58,10 +59,10 @@ def write_multiqc(
 
 
 def load_model(name, device, options):
-    if options:
-        if name != "instanseg":
-            raise ValueError(f"Inference options are unsupported for {name}.")
+    if options.keys() & {"model_path", "token"}:
+        raise ValueError("Segmentation options must use the pipeline's model and credential sources.")
 
+    if name == "instanseg" and options:
         from lazyslide_models.base import SegmentationOutput
 
         class ConfiguredInstanseg(MODEL_REGISTRY["instanseg"]):
@@ -88,6 +89,12 @@ def load_model(name, device, options):
     if name == "cellpose":
         from cellpose.models import CellposeModel
 
+        accepted = set(signature(CellposeModel.eval).parameters) - {
+            "self", "x", "batch_size", "kwargs"
+        }
+        if unknown := options.keys() - accepted:
+            raise ValueError(f"Unsupported Cellpose options: {', '.join(sorted(unknown))}.")
+
         class DeviceCellpose(MODEL_REGISTRY["cellpose"]):
             def __init__(self):
                 self.model = CellposeModel(
@@ -96,7 +103,7 @@ def load_model(name, device, options):
                     use_bfloat16=device.type == "cpu"
                     or torch.cuda.is_bf16_supported(including_emulation=False),
                 )
-                self.eval_kwargs = {}
+                self.eval_kwargs = options
 
         return DeviceCellpose()
     if name == "nulite" and device.type == "cuda":
@@ -104,18 +111,18 @@ def load_model(name, device, options):
         from torch.export.passes import move_to_device_pass
 
         class CudaNuLite(MODEL_REGISTRY["nulite"]):
-            def __init__(self):
+            def __init__(self, variant="H", magnification="20x"):
                 weights = hf_hub_download(
-                    "RendeiroLab/LazySlide-models", "NuLite/NuLite_H_exported.pt2"
+                    "RendeiroLab/LazySlide-models", f"NuLite/NuLite_{variant}_exported.pt2"
                 )
                 # Move device constants in the exported graph as well as its parameters.
                 self.model = move_to_device_pass(
                     torch.export.load(weights), device
                 ).module()
-                self.magnification = "20x"
+                self.magnification = magnification
 
-        return CudaNuLite()
-    return MODEL_REGISTRY[name]()
+        return CudaNuLite(**options)
+    return MODEL_REGISTRY[name](**options)
 
 
 def instance_crop(wsi, shapes):
@@ -170,20 +177,20 @@ def plot_instances(image, extent, instances, class_colors=None):
 
 
 name = "${model}"
-inference_options = json.loads(${groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(inference_options))})
+method_options = json.loads(${groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(method_options))})
 device = torch.device("${task.accelerator ? 'cuda' : 'cpu'}")
 shape_key = "cells" if name in ("cellpose", "classpose") else "nuclei"
 grid = read_zarr("tiles.zarr")
 tile_spec = grid.attrs["tile_spec"].get("tiles")
 shapes = {}
 
-if tile_spec or inference_options:
+if tile_spec or method_options:
     if device.type == "cuda" and not torch.cuda.is_available():
         raise RuntimeError(
             "Segmentation requested CUDA, but no CUDA device is visible to the task."
         )
     torch.set_num_threads(int("${task.cpus}"))
-    segmenter = load_model(name, device, inference_options)
+    segmenter = load_model(name, device, method_options)
 
 if tile_spec:
     slide = read_zarr("source.zarr")
@@ -213,8 +220,8 @@ segmentation = {
     "instance_count": len(shapes[shape_key]) if shapes else 0,
     "tile_spec": tile_spec,
 }
-if inference_options:
-    segmentation["inference_options"] = inference_options
+if method_options:
+    segmentation["method_options"] = method_options
 spatial_data = SpatialData(shapes=shapes, attrs={"segmentation": segmentation})
 output_path = Path("${prefix}.${model}.cells.zarr")
 zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})
