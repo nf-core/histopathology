@@ -29,6 +29,7 @@ process CYTOFORMER_CLASSIFY {
     input:
     tuple val(meta), path(instances), path(slide, stageAs: 'original.zarr')
     val organ
+    val method_options
 
     output:
     tuple val(meta), path("${prefix}.cytoformer.zarr"), emit: cell_types

@@ -92,23 +92,6 @@
                     "default": 0.5,
                     "description": "Segmentation tile resolution in microns per pixel. Applies to all selected segmentation models."
                 },
-                "method_options": {
-                    "type": "object",
-                    "description": "Method-specific keyword arguments. Set these in a Nextflow params file.",
-                    "additionalProperties": false,
-                    "properties": {
-                        "segmentation": {
-                            "type": "object",
-                            "additionalProperties": false,
-                            "properties": {
-                                "instanseg": {
-                                    "type": "object",
-                                    "description": "Keyword arguments for InstanSeg inference, checked against the loaded model."
-                                }
-                            }
-                        }
-                    }
-                },
                 "cytoformer_organ": {
                     "type": "string",
                     "enum": [
@@ -167,6 +150,36 @@
                     "type": "string",
                     "pattern": "^[a-z0-9][a-z0-9_.-]*$",
                     "description": "Use this tile encoder's tissue domain map to produce tissue regions and assign segmented instances to regions."
+                }
+            }
+        },
+        "method_configuration": {
+            "title": "Method-specific options",
+            "type": "object",
+            "description": "Configure selected segmentation, classification, and embedding methods.",
+            "properties": {
+                "method_options": {
+                    "type": "object",
+                    "description": "Method-specific keyword arguments. Set these in a Nextflow params file.",
+                    "additionalProperties": false,
+                    "properties": {
+                        "segmentation": {
+                            "type": "object",
+                            "additionalProperties": { "type": "object" }
+                        },
+                        "classification": {
+                            "type": "object",
+                            "additionalProperties": { "type": "object" }
+                        },
+                        "tile_embedding": {
+                            "type": "object",
+                            "additionalProperties": { "type": "object" }
+                        },
+                        "slide_embedding": {
+                            "type": "object",
+                            "additionalProperties": { "type": "object" }
+                        }
+                    }
                 }
             }
         },
@@ -409,6 +422,9 @@
         },
         {
             "$ref": "#/$defs/tile_embedding_options"
+        },
+        {
+            "$ref": "#/$defs/method_configuration"
         },
         {
             "$ref": "#/$defs/tiling_qc_options"

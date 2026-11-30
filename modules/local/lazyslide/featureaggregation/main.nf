@@ -16,7 +16,7 @@ process LAZYSLIDE_FEATUREAGGREGATION {
     }
 
     input:
-    tuple val(meta), path(embeddings, stageAs: 'embeddings.zarr'), path(slide, stageAs: 'source.zarr'), val(tile_model), val(method)
+    tuple val(meta), path(embeddings, stageAs: 'embeddings.zarr'), path(slide, stageAs: 'source.zarr'), val(tile_model), val(method), val(method_options)
 
     output:
     tuple val(meta), path("${prefix}.${tile_model}.${method}.slide_embedding.h5ad"), emit: embeddings

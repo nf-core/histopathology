@@ -98,7 +98,7 @@ nextflow_process {
                 assert attrs.instance_type == 'nucleus'
                 assert (attrs.instance_count > 0) == (meta.id == 'tissue')
                 assert attrs.tile_spec?.mpp == (meta.id == 'blank' ? null : 0.5)
-                assert attrs.inference_options == (meta.id == 'tissue-strict' ? [seed_threshold: 1.0] : null)
+                assert attrs.method_options == (meta.id == 'tissue-strict' ? [seed_threshold: 1.0] : null)
                 assert java.nio.file.Files.isDirectory(path(store).resolve('shapes/nuclei')) == (meta.id == 'tissue')
                 [meta.id, path(store).fileName.toString()]
             }

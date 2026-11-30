@@ -29,6 +29,9 @@ input:
     - method:
         type: string
         description: Pooling reduction or learned slide encoder.
+    - method_options:
+        type: map
+        description: Feature aggregation keyword arguments for the selected method.
 output:
   embeddings:
     - - meta:

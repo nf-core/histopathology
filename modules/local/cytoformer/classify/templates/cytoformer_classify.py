@@ -121,7 +121,7 @@ def cell_patch(wsi, center_x, center_y, size):
 
 
 @torch.inference_mode()
-def classify(instances, wsi, organ, device, batch_size):
+def classify(instances, wsi, organ, device, *, batch_size):
     model, classes = load_classifier(organ, device)
     mean = torch.tensor(IMAGENET_DEFAULT_MEAN, device=device).view(1, 3, 1, 1)
     std = torch.tensor(IMAGENET_DEFAULT_STD, device=device).view(1, 3, 1, 1)
@@ -210,9 +210,13 @@ def write_multiqc(prefix, sample, source_model, organ, count, image=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--batch-size", type=int, default=16)
-    options = parser.parse_args(shlex.split(${groovy.json.JsonOutput.toJson(task.ext.args ?: '')}))
-    if options.batch_size < 1:
-        parser.error("--batch-size must be positive")
+    args = vars(parser.parse_args(shlex.split(${groovy.json.JsonOutput.toJson(task.ext.args ?: '')})))
+    method_options = json.loads(${groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(method_options))})
+    if unknown := method_options.keys() - args.keys():
+        parser.error(f"Unsupported CytoFormer options: {', '.join(sorted(unknown))}.")
+    options = args | method_options
+    if type(options["batch_size"]) is not int or options["batch_size"] < 1:
+        parser.error("CytoFormer batch_size must be a positive integer.")
 
     prefix = "${prefix}"
     organ = "${organ}"
@@ -229,7 +233,7 @@ def main():
             raise RuntimeError("CytoFormer requested CUDA, but no CUDA device is visible.")
         torch.set_num_threads(int("${task.cpus}"))
         wsi = open_wsi(read_zarr("original.zarr"), image_key="wsi")
-        classes = classify(instances, wsi, organ, device, options.batch_size)
+        classes = classify(instances, wsi, organ, device, **options)
         image = plot_classes(wsi, instances, classes)
 
     segmentation.attrs["cell_typing"] = {
@@ -239,6 +243,8 @@ def main():
         "checkpoint_revision": MODEL_REVISION,
         "instance_count": count,
     }
+    if method_options:
+        segmentation.attrs["cell_typing"]["method_options"] = method_options
     output_path = Path(f"{prefix}.cytoformer.zarr")
     zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})
     root = zarr.create_group(store=zarr_store, zarr_format=3)
