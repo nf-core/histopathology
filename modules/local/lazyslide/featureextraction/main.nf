@@ -28,7 +28,8 @@ process LAZYSLIDE_FEATUREEXTRACTION {
 
     input:
     tuple val(meta), path(slide, stageAs: 'source.zarr'), path(tiles, stageAs: 'tiles.zarr')
-    tuple val(model), val(model_options), val(batch_size)
+    tuple val(model), val(model_options)
+    val batch_size
 
     output:
     tuple val(meta), path("${prefix}.${model}.embeddings.zarr"), val(model), emit: embeddings

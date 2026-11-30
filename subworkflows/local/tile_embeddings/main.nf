@@ -53,9 +53,9 @@ workflow TILE_EMBEDDINGS {
         .combine(ch_models, by: 0)
         .multiMap { _grid, meta, slide, tiles, model ->
             data: tuple(meta, slide, tiles)
-            settings: tuple(model, model_options[model] ?: [:], batch_size)
+            settings: tuple(model, model_options[model] ?: [:])
         }
-    LAZYSLIDE_FEATUREEXTRACTION(ch_inputs.data, ch_inputs.settings)
+    LAZYSLIDE_FEATUREEXTRACTION(ch_inputs.data, ch_inputs.settings, batch_size)
 
     emit:
     embeddings = LAZYSLIDE_FEATUREEXTRACTION.out.embeddings // channel: [ val(meta), path(embedding_store), val(model) ]
