@@ -46,6 +46,7 @@ workflow HISTOPATHOLOGY {
     grandqc_variant
     segmentation_model
     segmentation_mpp
+    method_options
     cytoformer_organ
     annotate_segmentations
     cell_neighborhood_radius_um
@@ -142,6 +143,7 @@ workflow HISTOPATHOLOGY {
             tile_background_fraction,
             segmentation_models,
             segmentation_mpp,
+            method_options?.segmentation ?: [:],
         )
         ch_cells = SEGMENTATION.out.cells
         ch_segmentation_agreement = SEGMENTATION.out.agreement

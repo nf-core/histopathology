@@ -64,8 +64,14 @@ nextflow_process {
                 """
                 def tiles = LAZYSLIDE_TILETISSUES.out.tiles.map { meta, store, _pixels -> [meta, store] }
                 def ch_original = WSIDATA_INGEST.out.slide.filter { meta, slide -> meta.id == 'original' }.map { meta, slide -> slide }
-                input[0] = WSIDATA_INGEST.out.slide.filter { meta, slide -> meta.id != 'original' }.join(tiles).combine(ch_original).map { meta, slide, grid, raw ->
-                    [meta, slide, meta.id == 'tissue' ? raw : slide, grid, 'instanseg']
+                input[0] = WSIDATA_INGEST.out.slide.filter { meta, slide -> meta.id != 'original' }.join(tiles).combine(ch_original).flatMap { meta, slide, grid, raw ->
+                    if (meta.id == 'tissue') {
+                        return [
+                            [meta, slide, raw, grid, 'instanseg', [:]],
+                            [[id: 'tissue-strict'], slide, raw, grid, 'instanseg', [seed_threshold: 1.0]],
+                        ]
+                    }
+                    [[meta, slide, slide, grid, 'instanseg', [:]]]
                 }
                 """
             }
@@ -74,9 +80,9 @@ nextflow_process {
         then {
             assert process.success
             def previews = process.out.multiqc_files.collect { path(it).json }.sort { it.section_name }
-            assert previews*.section_name == ['blank · instanseg', 'tissue · instanseg']
+            assert previews*.section_name == ['blank · instanseg', 'tissue · instanseg', 'tissue-strict · instanseg']
             assert previews*.parent_id.unique() == ['histopathology_segmentation']
-            assert previews*.plot_type == ['html', 'image']
+            assert previews*.plot_type == ['html', 'image', 'html']
             def image_data = (previews[1].data =~ /data:image\/jpeg;base64,([^"]+)/)
             assert image_data.find()
             def image = javax.imageio.ImageIO.read(new ByteArrayInputStream(image_data.group(1).decodeBase64()))
@@ -91,12 +97,13 @@ nextflow_process {
                 assert attrs.model == 'instanseg'
                 assert attrs.instance_type == 'nucleus'
                 assert (attrs.instance_count > 0) == (meta.id == 'tissue')
-                assert attrs.tile_spec?.mpp == (meta.id == 'tissue' ? 0.5 : null)
+                assert attrs.tile_spec?.mpp == (meta.id == 'blank' ? null : 0.5)
+                assert attrs.inference_options == (meta.id == 'tissue-strict' ? [seed_threshold: 1.0] : null)
                 assert java.nio.file.Files.isDirectory(path(store).resolve('shapes/nuclei')) == (meta.id == 'tissue')
                 [meta.id, path(store).fileName.toString()]
             }
-            assert results.size() == 2
-            assert snapshot(results).match()
+            assert results.size() == 3
+            assert snapshot(results.findAll { it[0] != 'tissue-strict' }).match()
         }
     }
 }

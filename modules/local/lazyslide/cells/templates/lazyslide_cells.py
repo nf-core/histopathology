@@ -57,7 +57,34 @@ def write_multiqc(
     Path(filename).write_text(json.dumps(payload), encoding="utf-8")
 
 
-def load_model(name, device):
+def load_model(name, device, options):
+    if options:
+        if name != "instanseg":
+            raise ValueError(f"Inference options are unsupported for {name}.")
+
+        from lazyslide_models.base import SegmentationOutput
+
+        class ConfiguredInstanseg(MODEL_REGISTRY["instanseg"]):
+            def __init__(self):
+                super().__init__()
+                reserved = {"self", "x", "args", "target_segmentation", "precomputed_seeds"}
+                accepted = {
+                    argument.name for argument in self.model.forward.schema.arguments
+                } - reserved
+                unknown = options.keys() - accepted
+                if unknown:
+                    raise ValueError(
+                        f"Unsupported InstanSeg inference options: {', '.join(sorted(unknown))}. "
+                        f"The loaded model accepts: {', '.join(sorted(accepted))}."
+                    )
+
+            @torch.inference_mode()
+            def segment(self, image):
+                masks = self.model(image, **options)
+                return SegmentationOutput(instance_map=masks.long().squeeze(1))
+
+        return ConfiguredInstanseg()
+
     if name == "cellpose":
         from cellpose.models import CellposeModel
 
@@ -143,25 +170,28 @@ def plot_instances(image, extent, instances, class_colors=None):
 
 
 name = "${model}"
+inference_options = json.loads(${groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(inference_options))})
 device = torch.device("${task.accelerator ? 'cuda' : 'cpu'}")
 shape_key = "cells" if name in ("cellpose", "classpose") else "nuclei"
 grid = read_zarr("tiles.zarr")
 tile_spec = grid.attrs["tile_spec"].get("tiles")
 shapes = {}
 
-if tile_spec:
+if tile_spec or inference_options:
     if device.type == "cuda" and not torch.cuda.is_available():
         raise RuntimeError(
             "Segmentation requested CUDA, but no CUDA device is visible to the task."
         )
+    torch.set_num_threads(int("${task.cpus}"))
+    segmenter = load_model(name, device, inference_options)
+
+if tile_spec:
     slide = read_zarr("source.zarr")
     slide.shapes["tiles"] = grid.shapes["tiles"]
     tissue_key = tile_spec["tissue_name"]
     slide.shapes[tissue_key] = grid.shapes[tissue_key]
     slide.attrs["tile_spec"] = grid.attrs["tile_spec"]
     wsi = open_wsi(slide, image_key="wsi")
-    torch.set_num_threads(int("${task.cpus}"))
-    segmenter = load_model(name, device)
     seg.cells(
         wsi,
         model=segmenter,
@@ -183,6 +213,8 @@ segmentation = {
     "instance_count": len(shapes[shape_key]) if shapes else 0,
     "tile_spec": tile_spec,
 }
+if inference_options:
+    segmentation["inference_options"] = inference_options
 spatial_data = SpatialData(shapes=shapes, attrs={"segmentation": segmentation})
 output_path = Path("${prefix}.${model}.cells.zarr")
 zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})

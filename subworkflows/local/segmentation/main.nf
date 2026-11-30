@@ -13,6 +13,7 @@ workflow SEGMENTATION {
     background_fraction  // value: maximum background fraction
     models               // value: list of segmentation model names
     segmentation_mpp     // value: segmentation tile resolution
+    model_options        // value: inference options keyed by segmentation model
 
     main:
     def tile_sizes = [
@@ -46,7 +47,9 @@ workflow SEGMENTATION {
         .map { meta, slide, original, tiles, pixels -> tuple(pixels, meta, slide, original, tiles) }
     def ch_inputs = ch_grids
         .combine(ch_models, by: 0)
-        .map { _pixels, meta, slide, original, tiles, model -> tuple(meta, slide, original, tiles, model) }
+        .map { _pixels, meta, slide, original, tiles, model ->
+            tuple(meta, slide, original, tiles, model, model_options[model] ?: [:])
+        }
     LAZYSLIDE_CELLS(ch_inputs)
 
     def ch_agreement = channel.empty()

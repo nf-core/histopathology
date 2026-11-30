@@ -92,6 +92,23 @@
                     "default": 0.5,
                     "description": "Segmentation tile resolution in microns per pixel. Applies to all selected segmentation models."
                 },
+                "method_options": {
+                    "type": "object",
+                    "description": "Method-specific keyword arguments. Set these in a Nextflow params file.",
+                    "additionalProperties": false,
+                    "properties": {
+                        "segmentation": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "instanseg": {
+                                    "type": "object",
+                                    "description": "Keyword arguments for InstanSeg inference, checked against the loaded model."
+                                }
+                            }
+                        }
+                    }
+                },
                 "cytoformer_organ": {
                     "type": "string",
                     "enum": [

@@ -31,6 +31,9 @@ input:
         type: string
         description: LazySlide segmentation model.
         enum: [instanseg, cellpose, classpose, nulite, histoplus]
+    - inference_options:
+        type: map
+        description: Keyword arguments for this model's inference. Use an empty map for defaults.
 output:
   cells:
     - - meta:

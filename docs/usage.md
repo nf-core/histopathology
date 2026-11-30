@@ -68,6 +68,18 @@ Set `--segmentation_mpp` to choose the tile resolution for all selected segmenta
 
 InstanSeg, Cellpose, Classpose, and NuLite load their public default weights on the compute worker. Classpose uses the CoNIC checkpoint, which expects 0.5 µm/px.
 
+To tune InstanSeg inference, add its keyword arguments under `method_options` in a YAML file and pass it with `-params-file`.
+
+```yaml
+method_options:
+  segmentation:
+    instanseg:
+      seed_threshold: 0.45
+      min_size: 12
+```
+
+The loaded InstanSeg checkpoint defines which inference keywords it accepts. Omitted options use the checkpoint defaults. The segmentation store records supplied overrides under `segmentation.inference_options`.
+
 For HistoPLUS, request access on the [model page](https://huggingface.co/Owkin-Bioptimus/histoplus) and store a Hugging Face read token with access to the repository as the `HF_TOKEN` [Nextflow secret](https://docs.seqera.io/nextflow/secrets). LazySlide downloads the 20× checkpoint on the compute worker.
 
 For AWS Batch, launch through Seqera Platform with the secret configured in the workspace.
