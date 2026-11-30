@@ -56,7 +56,8 @@ nextflow_process {
                 """
                 def tiles = LAZYSLIDE_TILETISSUES.out.tiles.map { meta, store, _pixels -> [meta, store] }
                 input[0] = WSIDATA_INGEST.out.slide.join(tiles)
-                input[1] = tuple('resnet50', [batch_size: 2], 8)
+                input[1] = tuple('resnet50', [batch_size: 2])
+                input[2] = 8
                 """
             }
         }
