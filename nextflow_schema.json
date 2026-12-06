@@ -114,10 +114,31 @@
                     ],
                     "description": "Enable CytoFormer cell typing with the selected organ head. Requires a segmentation model and Hugging Face model access."
                 },
+                "alhena_tissue": {
+                    "type": "string",
+                    "enum": [
+                        "BoneMarrow",
+                        "Breast",
+                        "Cervix",
+                        "Colon",
+                        "Heart",
+                        "Kidney",
+                        "Liver",
+                        "Lung",
+                        "LymphNode",
+                        "Ovary",
+                        "Pancreas",
+                        "Prostate",
+                        "Skin",
+                        "Tonsil",
+                        "Uterus"
+                    ],
+                    "description": "Annotate existing detections with the selected ALHENA tissue reference. Requires a segmentation model and Hugging Face model access."
+                },
                 "annotate_segmentations": {
                     "type": "string",
                     "pattern": "^(instanseg|cellpose|classpose|nulite|histoplus|pathosam)(, *(instanseg|cellpose|classpose|nulite|histoplus|pathosam))*$",
-                    "description": "Comma-separated subset of --segmentation_model to classify with CytoFormer. Requires --cytoformer_organ. By default, CytoFormer classifies detections from all selected segmentation models."
+                    "description": "Comma-separated subset of --segmentation_model to annotate. Requires --cytoformer_organ or --alhena_tissue. By default, each enabled classifier annotates all selected segmentation models."
                 },
                 "cell_neighborhood_radius_um": {
                     "type": "number",

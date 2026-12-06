@@ -1,0 +1,52 @@
+nextflow_process {
+    name "Test WSIDATA_EXTEND"
+    script "../main.nf"
+    process "WSIDATA_EXTEND"
+
+    tag "modules"
+    tag "modules_local"
+    tag "wsidata/extend"
+
+    test("Keep the calibrated image and add per-slide data") {
+        setup {
+            run("WSIDATA_INGEST") {
+                script "../../ingest/main.nf"
+                process {
+                    """
+                    def slide = java.nio.file.Files.createTempFile('slide', '.jpg').toFile()
+                    slide.deleteOnExit()
+                    def image = new java.awt.image.BufferedImage(320, 256, java.awt.image.BufferedImage.TYPE_INT_RGB)
+                    assert javax.imageio.ImageIO.write(image, 'jpeg', slide)
+                    input[0] = channel.of([[id: 'test'], file(slide), [], 0.5])
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                def rows = channel.of("cell_type,count", "Cardiomyocyte,8", "Endothelium,2")
+                    .collectFile(name: 'test.heart.cell_type_composition.csv', newLine: true, sort: false)
+                input[0] = WSIDATA_INGEST.out.slide.combine(rows)
+                    .map { meta, store, csv -> [meta, store, ['cell_type_composition'], [csv]] }
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            assert process.out.slide.size() == 1
+            def (meta, slide) = process.out.slide[0]
+            assert meta.id == 'test'
+            assert path(slide).fileName.toString() == 'test.zarr'
+            def root = path(slide)
+            def attributes = path(root.resolve('zarr.json').toString()).json.attributes
+            assert attributes.ingestion.mpp == 0.5
+            assert path(root.resolve('images/wsi/s0/zarr.json').toString()).json.shape == [3, 256, 320]
+            def table = root.resolve('tables/heart.cell_type_composition')
+            assert path(table.resolve('obs/count/zarr.json').toString()).json.shape == [2]
+            assert snapshot(attributes.pipeline_outputs).match()
+        }
+    }
+}

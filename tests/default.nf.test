@@ -20,7 +20,11 @@ nextflow_pipeline {
             assert workflow.success
             def report = path("$outputDir/08_multiqc/multiqc_report.html").text
             def report_sections = ['tissue', 'slide_qc', 'tile_qc', 'normalization', 'segmentation', 'cell_type_composition']
+            def slide_stores = java.nio.file.Files.list(path("$outputDir/10_wsidata")).withCloseable { stores ->
+                stores.map { it.fileName.toString() }.sorted().toList()
+            }
             assertAll(
+                { assert slide_stores == ['sample-1.zarr', 'sample-2.zarr'] },
                 { assert report_sections.every { section -> report.contains("id=\"histopathology_${section}\"") } },
                 { assert snapshot(
                     // pipeline versions.yml file for multiqc from which Nextflow version is removed because we test pipelines on multiple Nextflow versions

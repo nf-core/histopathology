@@ -14,6 +14,10 @@
 
 > Yao J, Li S, Yu A, Huang Z. CytoFormer: a molecularly supervised cell foundation model for histopathology cell classification. Precision Pathology. 2026. doi: 10.1016/j.prpath.2026.100006.
 
+- [ALHENA](https://doi.org/10.64898/2026.10.20.760439)
+
+> Giraud-Sauveur F, Blampey Q, Marza P, Benkirane H, Vakalopoulou M, Cournède P-H, Christodoulidis S. ALHENA, an H&E encoder distilled from transcriptomic foundation models for multi-scale slide analysis. bioRxiv. 2026. doi: 10.64898/2026.10.20.760439.
+
 - [MultiQC](https://pubmed.ncbi.nlm.nih.gov/27312411/)
 
 > Ewels P, Magnusson M, Lundin S, Käller M. MultiQC: summarize analysis results for multiple tools and samples in a single report. Bioinformatics. 2016 Oct 1;32(19):3047-8. doi: 10.1093/bioinformatics/btw354. Epub 2016 Jun 16. PubMed PMID: 27312411; PubMed Central PMCID: PMC5039924.
