@@ -16,9 +16,8 @@ nextflow_process {
                 def root = java.nio.file.Files.createTempDirectory('slide-embedding-inputs')
                 def slide = java.nio.file.Files.createDirectory(root.resolve('sample.zarr'))
                 def tiles = java.nio.file.Files.createDirectory(root.resolve('sample.titan.embeddings.zarr'))
-                input[0] = channel.of('mean', 'titan').map { method ->
-                    [[id: 'sample'], tiles, slide, 'titan', method]
-                }
+                input[0] = tuple([id: 'sample'], tiles, slide, 'titan')
+                input[1] = channel.of(tuple('mean', [:]), tuple('titan', [:]))
                 """
             }
         }

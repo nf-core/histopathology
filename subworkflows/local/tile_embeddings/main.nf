@@ -14,6 +14,7 @@ workflow TILE_EMBEDDINGS {
     models               // value: list of embedding model names
     batch_size           // value: inference batch size
     grid_overrides       // value: model name to [tile size, MPP] for paired slide encoders
+    model_options        // value: options keyed by tile encoder
 
     main:
     def model_tile_sizes = [
@@ -50,8 +51,11 @@ workflow TILE_EMBEDDINGS {
         .combine(ch_embedding_tiles, by: 0)
         .map { meta, slide, tiles, grid -> tuple(grid, meta, slide, tiles) }
         .combine(ch_models, by: 0)
-        .map { _grid, meta, slide, tiles, model -> tuple(meta, slide, tiles, model) }
-    LAZYSLIDE_FEATUREEXTRACTION(ch_inputs, batch_size)
+        .multiMap { _grid, meta, slide, tiles, model ->
+            data: tuple(meta, slide, tiles)
+            settings: tuple(model, model_options[model] ?: [:])
+        }
+    LAZYSLIDE_FEATUREEXTRACTION(ch_inputs.data, ch_inputs.settings, batch_size)
 
     emit:
     embeddings = LAZYSLIDE_FEATUREEXTRACTION.out.embeddings // channel: [ val(meta), path(embedding_store), val(model) ]

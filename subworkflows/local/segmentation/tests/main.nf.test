@@ -38,6 +38,7 @@ nextflow_workflow {
                     def selected_models = ${models.inspect()}
                     input[7] = selected_models
                     input[8] = ${target_mpp}
+                    input[9] = [:]
                     """
                 }
             }

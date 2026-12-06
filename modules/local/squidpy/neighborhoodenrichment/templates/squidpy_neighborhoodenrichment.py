@@ -20,11 +20,15 @@ CLUSTER_KEY = "cell_type"
 SECTION = "histopathology_cell_neighborhoods"
 
 
-def classified_instances(store, column):
+def classified_instances(store, column, table_key):
     instances = store.shapes.get("cells", store.shapes.get("nuclei"))
-    if instances is None or column not in instances:
+    if instances is None or (not table_key and column not in instances):
         return pd.Categorical([]), np.empty((0, 2))
-    labels = instances[column].astype("string").str.strip()
+    if table_key:
+        labels = store.tables[table_key].obs.set_index("instance_id")["label"].reindex(instances.index)
+    else:
+        labels = instances[column]
+    labels = labels.astype("string").str.strip()
     keep = labels.notna() & ~labels.str.casefold().isin(["", "background", "unclassified"])
     centers = instances.loc[keep].geometry.centroid
     coordinates = np.column_stack((centers.x, centers.y))
@@ -101,7 +105,7 @@ typing = store.attrs.get("cell_typing", {})
 classifier = typing.get("model", "segmentation")
 organ = typing.get("organ")
 column = "cytoformer_cell_type" if classifier == "cytoformer" else "class"
-labels, coordinates = classified_instances(store, column)
+labels, coordinates = classified_instances(store, column, typing.get("table"))
 classes = labels.categories.tolist()
 base = {
     "sample": sample,
@@ -128,7 +132,8 @@ if len(classes) >= 2:
                 (classes[i], classes[j], observed, finite_score(result.zscore[i, j]))
             )
         if has_scores:
-            model = f"{segmenter} + CytoFormer ({organ})" if classifier == "cytoformer" else segmenter
+            method_label = typing.get("display_name", f"CytoFormer ({organ})" if classifier == "cytoformer" else "")
+            model = f"{segmenter} + {method_label}" if method_label else segmenter
             write_heatmap(prefix, f"{sample} · {model}", classes, result.zscore, radius_um)
 
 with Path(f"{prefix}.cell_neighborhoods.csv").open("w", encoding="utf-8", newline="") as output:

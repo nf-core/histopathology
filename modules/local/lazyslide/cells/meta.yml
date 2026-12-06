@@ -27,10 +27,13 @@ input:
         type: directory
         description: Matching SpatialData store with tile and tissue shapes and the tile specification.
         pattern: "*.tiles.zarr"
-    - model:
+  - - model:
         type: string
         description: LazySlide segmentation model.
-        enum: [instanseg, cellpose, classpose, nulite, histoplus]
+        enum: [instanseg, cellpose, classpose, nulite, histoplus, pathosam]
+    - model_options:
+        type: map
+        description: Model-specific keyword arguments. Use an empty map for defaults.
 output:
   cells:
     - - meta:
@@ -68,24 +71,24 @@ maintainers:
 containers:
   docker:
     linux/arm64:
-      name: community.wave.seqera.io/library/pip_python_pytorch-cpu_torchvision_pruned:a3e8c447ed0a7cd1
-      build_id: bd-a3e8c447ed0a7cd1_1
-      scan_id: sc-33a8dc894208ae80_1
+      name: community.wave.seqera.io/library/bioimage-cpp_pip_python_pytorch-cpu_pruned:9a36a7d5c6036dbb
+      build_id: bd-9a36a7d5c6036dbb_1
+      scan_id: sc-389ca6893a29e9d9_1
     linux/amd64:
-      name: community.wave.seqera.io/library/pip_python_pytorch-cpu_torchvision_pruned:f370c42ba94e2284
-      build_id: bd-f370c42ba94e2284_1
-      scan_id: sc-b4f900c673f8e0a5_1
+      name: community.wave.seqera.io/library/bioimage-cpp_pip_python_pytorch-cpu_pruned:cf0f821cddf36980
+      build_id: bd-cf0f821cddf36980_1
+      scan_id: sc-22536a8a7e174803_1
   singularity:
     linux/arm64:
-      name: oras://community.wave.seqera.io/library/pip_python_pytorch-cpu_torchvision_pruned:346ac7ac8a0821fe
-      build_id: bd-346ac7ac8a0821fe_1
-      https: https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/2f/2f09019fe360d60af6d41470156a66bd53888ba80cc0e25a5a4a770bec8ae8af/data
+      name: oras://community.wave.seqera.io/library/bioimage-cpp_pip_python_pytorch-cpu_pruned:a88bea7fe587046d
+      build_id: bd-a88bea7fe587046d_1
+      https: https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/de/de4348a7cecf04fd9c59fb4db22ce85e9122e3dfed5c7b963181ab9c86d44d0f/data
     linux/amd64:
-      name: oras://community.wave.seqera.io/library/pip_python_pytorch-cpu_torchvision_pruned:659e88c0c4a43fa7
-      build_id: bd-659e88c0c4a43fa7_1
-      https: https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/30/303a9fde68906168a9d87747014aad1ffcd8275d90de3449169d88db617e478f/data
+      name: oras://community.wave.seqera.io/library/bioimage-cpp_pip_python_pytorch-cpu_pruned:e09bc2cf6263879a
+      build_id: bd-e09bc2cf6263879a_1
+      https: https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/d6/d6fcba78bc3cbbb8c485844c567dc3b5bc47324bdc9298ce4dac95fd3a2aca53/data
   conda:
     linux/amd64:
-      lock_file: modules/local/lazyslide/cells/.conda-lock/linux_amd64-bd-f370c42ba94e2284_1.txt
+      lock_file: modules/local/lazyslide/cells/.conda-lock/linux_amd64-bd-cf0f821cddf36980_1.txt
     linux/arm64:
-      lock_file: modules/local/lazyslide/cells/.conda-lock/linux_arm64-bd-a3e8c447ed0a7cd1_1.txt
+      lock_file: modules/local/lazyslide/cells/.conda-lock/linux_arm64-bd-9a36a7d5c6036dbb_1.txt

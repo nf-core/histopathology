@@ -4,11 +4,12 @@
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 include { WSIDATA_INGEST         } from '../modules/local/wsidata/ingest/main'
+include { WSIDATA_EXTEND         } from '../modules/local/wsidata/extend/main'
 include { LAZYSLIDE_FINDTISSUES   } from '../modules/local/lazyslide/findtissues/main'
 include { LAZYSLIDE_TILETISSUES   } from '../modules/local/lazyslide/tiletissues/main'
 include { QC                     } from '../subworkflows/local/qc/main'
 include { SEGMENTATION           } from '../subworkflows/local/segmentation/main'
-include { CYTOFORMER_CLASSIFY    } from '../modules/local/cytoformer/classify/main'
+include { LAZYSLIDE_ANNOTATE_CELLS } from '../modules/local/lazyslide/annotatecells/main'
 include { SPATIALDATA_CELLTYPECOMPOSITION } from '../modules/local/spatialdata/celltypecomposition/main'
 include { SQUIDPY_NEIGHBORHOODENRICHMENT } from '../modules/local/squidpy/neighborhoodenrichment/main'
 include { SQUIDPY_NICHES         } from '../modules/local/squidpy/niches/main'
@@ -32,6 +33,13 @@ include { methodsDescriptionText } from '../subworkflows/local/utils_nfcore_hist
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 
+def check_method_options(parameter, options, methods) {
+    def unused = (options?.keySet() ?: []) - methods
+    if (unused) {
+        error("Unselected methods in --${parameter}: ${unused.join(', ')}.")
+    }
+}
+
 workflow HISTOPATHOLOGY {
 
     take:
@@ -46,7 +54,10 @@ workflow HISTOPATHOLOGY {
     grandqc_variant
     segmentation_model
     segmentation_mpp
+    segmentation_options
     cytoformer_organ
+    alhena_tissue
+    classification_options
     annotate_segmentations
     cell_neighborhood_radius_um
     cell_neighborhood_permutations
@@ -56,7 +67,9 @@ workflow HISTOPATHOLOGY {
     cell_region_domain_model
     embedding_model
     embedding_batch_size
+    tile_embedding_options
     slide_embedding_method
+    slide_embedding_options
     tissue_domain_resolution
     export_qupath
     multiqc_config
@@ -69,16 +82,19 @@ workflow HISTOPATHOLOGY {
     def segmentation_models = (!segmentation_model || segmentation_model == 'none')
         ? []
         : segmentation_model.split(',', -1).collect { model -> model.trim() }.unique()
-    if (cytoformer_organ && !segmentation_models) {
-        error('CytoFormer requires at least one --segmentation_model.')
+    check_method_options('segmentation_options', segmentation_options, segmentation_models)
+    def classifiers = [cytoformer: cytoformer_organ, alhena: alhena_tissue].findAll { _name, tissue -> tissue }
+    check_method_options('classification_options', classification_options, classifiers.keySet().toList())
+    if (classifiers && !segmentation_models) {
+        error('Cell typing requires at least one --segmentation_model.')
     }
-    def cytoformer_models = segmentation_models
+    def annotation_segmenters = segmentation_models
     if (annotate_segmentations != null) {
-        if (!cytoformer_organ) {
-            error('--annotate_segmentations requires --cytoformer_organ.')
+        if (!classifiers) {
+            error('--annotate_segmentations requires --cytoformer_organ or --alhena_tissue.')
         }
-        cytoformer_models = annotate_segmentations.split(',', -1).collect { model -> model.trim() }.unique()
-        def unselected_models = cytoformer_models - segmentation_models
+        annotation_segmenters = annotate_segmentations.split(',', -1).collect { model -> model.trim() }.unique()
+        def unselected_models = annotation_segmenters - segmentation_models
         if (unselected_models) {
             error("Every --annotate_segmentations must also be selected in --segmentation_model. Missing: ${unselected_models.join(', ')}.")
         }
@@ -87,8 +103,8 @@ workflow HISTOPATHOLOGY {
         error('Cell-type neighborhood enrichment requires at least one --segmentation_model.')
     }
     def native_cell_typing_models = ['classpose', 'nulite', 'histoplus'].intersect(segmentation_models)
-    if (cell_niche_radius_um != null && !cytoformer_organ && !native_cell_typing_models) {
-        error('Spatial cell niches require Classpose, NuLite, HistoPLUS, or CytoFormer cell typing.')
+    if (cell_niche_radius_um != null && !classifiers && !native_cell_typing_models) {
+        error('Spatial cell niches require Classpose, NuLite, HistoPLUS, CytoFormer, or ALHENA cell typing.')
     }
     if (cell_features && !segmentation_models) {
         error('Cell features require at least one --segmentation_model.')
@@ -99,8 +115,13 @@ workflow HISTOPATHOLOGY {
     }
     WSIDATA_INGEST(ch_ingest)
     def tissue_methods = tissue_segmentation_method.split(',', -1).collect { method -> method.trim() }.unique()
-    def ch_tissue_inputs = WSIDATA_INGEST.out.slide.combine(channel.fromList(tissue_methods))
-    LAZYSLIDE_FINDTISSUES(ch_tissue_inputs)
+    def ch_tissue_inputs = WSIDATA_INGEST.out.slide
+        .combine(channel.fromList(tissue_methods))
+        .multiMap { meta, slide, method ->
+            data: tuple(meta, slide)
+            settings: method
+        }
+    LAZYSLIDE_FINDTISSUES(ch_tissue_inputs.data, ch_tissue_inputs.settings)
 
     def ch_primary_masks = LAZYSLIDE_FINDTISSUES.out.mask
         .filter { _meta, _mask, method -> method == tissue_methods[0] }
@@ -128,7 +149,7 @@ workflow HISTOPATHOLOGY {
     def ch_cells = channel.empty()
     def ch_segmentation_agreement = channel.empty()
     if (segmentation_models) {
-        def unsupported_models = segmentation_models - ['instanseg', 'cellpose', 'classpose', 'nulite', 'histoplus']
+        def unsupported_models = segmentation_models - ['instanseg', 'cellpose', 'classpose', 'nulite', 'histoplus', 'pathosam']
         if (unsupported_models) {
             error("Unsupported segmentation models: ${unsupported_models.join(', ')}.")
         }
@@ -142,6 +163,7 @@ workflow HISTOPATHOLOGY {
             tile_background_fraction,
             segmentation_models,
             segmentation_mpp,
+            segmentation_options ?: [:],
         )
         ch_cells = SEGMENTATION.out.cells
         ch_segmentation_agreement = SEGMENTATION.out.agreement
@@ -149,13 +171,15 @@ workflow HISTOPATHOLOGY {
     }
 
     def ch_cell_types = channel.empty()
-    if (cytoformer_organ) {
+    if (classifiers) {
+        def annotation_methods = classifiers.collect { name, tissue -> [name, tissue, classification_options?.get(name) ?: [:]] }
         def ch_typing_inputs = ch_cells
-            .filter { _meta, store -> cytoformer_models.any { model -> store.name.endsWith(".${model}.cells.zarr") } }
+            .filter { _meta, store -> annotation_segmenters.any { model -> store.name.endsWith(".${model}.cells.zarr") } }
             .combine(WSIDATA_INGEST.out.slide, by: 0)
-        CYTOFORMER_CLASSIFY(ch_typing_inputs, cytoformer_organ)
-        ch_cell_types = CYTOFORMER_CLASSIFY.out.cell_types
-        ch_multiqc_files = ch_multiqc_files.mix(CYTOFORMER_CLASSIFY.out.multiqc_files)
+            .combine(channel.fromList(annotation_methods))
+        LAZYSLIDE_ANNOTATE_CELLS(ch_typing_inputs)
+        ch_cell_types = LAZYSLIDE_ANNOTATE_CELLS.out.cell_types
+        ch_multiqc_files = ch_multiqc_files.mix(LAZYSLIDE_ANNOTATE_CELLS.out.multiqc_files)
     }
 
     def ch_classification_sources = ch_cells.mix(ch_cell_types)
@@ -211,6 +235,8 @@ workflow HISTOPATHOLOGY {
         [(pair.tile_model): pair.grid]
     }
     embedding_models = (embedding_models + required_grids.keySet()).unique()
+    check_method_options('tile_embedding_options', tile_embedding_options, embedding_models)
+    check_method_options('slide_embedding_options', slide_embedding_options, slide_methods)
     if (slide_methods && !embedding_models) {
         error('Slide pooling requires --embedding_model or a learned --slide_embedding_method.')
     }
@@ -239,6 +265,7 @@ workflow HISTOPATHOLOGY {
             embedding_models,
             embedding_batch_size,
             required_grids,
+            tile_embedding_options ?: [:],
         )
         ch_embeddings = TILE_EMBEDDINGS.out.embeddings.map { meta, store, _model -> [meta, store] }
         if (tissue_domain_resolution != null) {
@@ -254,9 +281,13 @@ workflow HISTOPATHOLOGY {
                 .combine(ch_analysis_slides, by: 0)
                 .flatMap { meta, store, model, slide ->
                     slide_methods.findAll { method -> method in pooling_methods || slide_pairs[method].tile_model == model }
-                        .collect { method -> [meta, store, slide, model, method] }
+                        .collect { method -> tuple(meta, store, slide, model, method) }
                 }
-            LAZYSLIDE_FEATUREAGGREGATION(ch_slide_inputs)
+                .multiMap { meta, store, slide, model, method ->
+                    data: tuple(meta, store, slide, model)
+                    settings: tuple(method, slide_embedding_options?.get(method) ?: [:])
+                }
+            LAZYSLIDE_FEATUREAGGREGATION(ch_slide_inputs.data, ch_slide_inputs.settings)
             ch_slide_embeddings = LAZYSLIDE_FEATUREAGGREGATION.out.embeddings
         }
     }
@@ -293,23 +324,59 @@ workflow HISTOPATHOLOGY {
         ch_multiqc_files = ch_multiqc_files.mix(SPATIALDATA_CELLFEATURES.out.multiqc_files)
     }
 
+    def segmentation_count = segmentation_models.size()
+    def annotation_count = annotation_segmenters.size() * classifiers.size()
+    def classified_source_count = segmentation_count + annotation_count
+    def embedding_count = embedding_models.size()
+    def feature_count = cell_features || cell_region_domain_model ? classified_source_count : 0
+    def niche_count = cell_niche_radius_um != null ? native_cell_typing_models.size() + annotation_count : 0
+    def pooled_count = slide_methods.intersect(pooling_methods).size() * embedding_count + learned_methods.size()
+    def slide_products = [
+        [ 'original',               1,                                                  WSIDATA_INGEST.out.slide ],
+        [ 'normalized',             stain_reference ? 1 : 0,                             ch_normalized_slides ],
+        [ 'tissue',                 tissue_methods.size(),                              LAZYSLIDE_FINDTISSUES.out.mask ],
+        [ 'tiles',                  1,                                                  ch_tiles ],
+        [ 'tile_qc',                3,                                                  QC.out.tile_qc ],
+        [ 'slide_qc',               1,                                                  QC.out.slide_qc ],
+        [ 'cells',                  segmentation_count,                                 ch_cells ],
+        [ 'segmentation_agreement', segmentation_count > 1 ? 1 : 0,                     ch_segmentation_agreement ],
+        [ 'cell_types',             annotation_count,                                   ch_cell_types ],
+        [ 'cell_type_composition',  classified_source_count,                            SPATIALDATA_CELLTYPECOMPOSITION.out.composition ],
+        [ 'cell_neighborhoods',     cell_neighborhood_radius_um != null ? classified_source_count : 0, ch_cell_neighborhoods ],
+        [ 'cell_niches',            niche_count,                                        ch_cell_niches ],
+        [ 'cell_features',          feature_count,                                      ch_cell_features ],
+        [ 'region_composition',     cell_region_domain_model ? feature_count : 0,        ch_region_composition ],
+        [ 'tile_embeddings',        embedding_count,                                    ch_embeddings ],
+        [ 'slide_embeddings',       pooled_count,                                       ch_slide_embeddings ],
+        [ 'domains',                tissue_domain_resolution != null ? embedding_count : 0, ch_tissue_domains ],
+        [ 'regions',                cell_region_domain_model ? 1 : 0,                   ch_tissue_regions ],
+    ]
+    def product_count = slide_products.sum { product -> product[1] }
+    def ch_slide_products = slide_products.inject(channel.empty()) { mixed, product ->
+        def kind = product[0]
+        mixed.mix(product[2].map { row -> [row[0], kind, row[1]] })
+    }
+    // Release a slide when its enabled stages finish. Keep partial groups for optional outputs.
+    def ch_extend_inputs = ch_slide_products
+        .map { meta, kind, product -> [groupKey(meta, product_count), kind, product] }
+        .groupTuple(remainder: true)
+        .map { key, kinds, products ->
+            def meta = key.getGroupTarget()
+            def original = kinds.indexOf('original')
+            if (original == -1 || kinds.count('original') != 1) {
+                error("Expected one original slide for ${meta.id}.")
+            }
+            def order = kinds.indices.findAll { i -> i != original }.sort { i -> "${kinds[i]}:${products[i].name}" }
+            [meta, products[original], order.collect { i -> kinds[i] }, order.collect { i -> products[i] }]
+        }
+    WSIDATA_EXTEND(ch_extend_inputs)
+
     def ch_qupath_project = channel.empty()
     if (export_qupath) {
-        def ch_export_stores = WSIDATA_INGEST.out.slide
-            .map { meta, store -> [meta, 'original', store] }
-            .mix(
-                ch_normalized_slides.map { meta, store -> [meta, 'normalized', store] },
-                LAZYSLIDE_FINDTISSUES.out.mask.map { meta, store, _method -> [meta, 'tissue', store] },
-                ch_tiles.map { meta, store -> [meta, 'tiles', store] },
-                QC.out.tile_qc.map { meta, store -> [meta, 'tile_qc', store] },
-                QC.out.slide_qc.map { meta, store -> [meta, 'slide_qc', store] },
-                ch_cells.map { meta, store -> [meta, 'cells', store] },
-                ch_cell_types.map { meta, store -> [meta, 'cell_types', store] },
-                ch_cell_niches.map { meta, store -> [meta, 'cell_niches', store] },
-                ch_cell_features.map { meta, store -> [meta, 'cell_features', store] },
-                ch_tissue_domains.map { meta, store -> [meta, 'domains', store] },
-                ch_tissue_regions.map { meta, store -> [meta, 'regions', store] },
-            )
+        def qupath_kinds = ['original', 'normalized', 'tissue', 'tiles', 'tile_qc', 'slide_qc',
+                            'cells', 'cell_types', 'cell_niches', 'cell_features', 'domains', 'regions']
+        def ch_export_stores = ch_slide_products
+            .filter { _meta, kind, _product -> kind in qupath_kinds }
             .groupTuple()
             .map { meta, kinds, stores ->
                 def order = kinds.indices.toList().sort { i -> "${kinds[i]}:${stores[i].name}" }
@@ -386,6 +453,7 @@ workflow HISTOPATHOLOGY {
     )
     emit:
     slides            = WSIDATA_INGEST.out.slide                                  // channel: [ val(meta), path(slide) ]
+    slide_stores      = WSIDATA_EXTEND.out.slide                                  // channel: [ val(meta), path(wsidata) ]
     normalized_slides = ch_normalized_slides                                     // channel: [ val(meta), path(slide) ]
     tiles             = ch_tiles                                                  // channel: [ val(meta), path(tiles) ]
     tile_qc           = QC.out.tile_qc                                            // channel: [ val(meta), path(scored_tiles) ]

@@ -1,0 +1,21 @@
+{
+    "Keep the calibrated image and add per-slide data": {
+        "content": [
+            {
+                "test.heart.cell_type_composition.csv": {
+                    "kind": "cell_type_composition",
+                    "elements": {
+                        "tables": {
+                            "test.heart.cell_type_composition.csv": "heart.cell_type_composition"
+                        }
+                    }
+                }
+            }
+        ],
+        "timestamp": "2026-12-01T10:37:52.549874",
+        "meta": {
+            "nf-test": "0.9.4",
+            "nextflow": "26.10.7"
+        }
+    }
+}

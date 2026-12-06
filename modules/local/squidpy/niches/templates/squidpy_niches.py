@@ -249,8 +249,9 @@ classifier = typing.get("model", "segmentation")
 organ = typing.get("organ")
 column = "cytoformer_cell_type" if classifier == "cytoformer" else "class"
 title = f"{sample} · {segmenter}"
-if classifier == "cytoformer":
-    title += f" + CytoFormer ({organ})"
+method_label = typing.get("display_name", f"CytoFormer ({organ})" if classifier == "cytoformer" else "")
+if method_label:
+    title += f" + {method_label}"
 
 slide = read_zarr("slide.zarr")
 mpp = float(slide.attrs["ingestion"]["mpp"])
@@ -259,8 +260,13 @@ if not np.isfinite(mpp) or mpp <= 0:
 
 table = None
 note = "No classified instances."
-if instances is not None and column in instances:
-    labels = instances[column].astype("string").str.strip()
+table_key = typing.get("table")
+if instances is not None and (table_key or column in instances):
+    if table_key:
+        labels = store.tables[table_key].obs.set_index("instance_id")["label"].reindex(instances.index)
+    else:
+        labels = instances[column]
+    labels = labels.astype("string").str.strip()
     keep = labels.notna() & ~labels.str.casefold().isin(
         ["", "background", "unclassified"]
     )

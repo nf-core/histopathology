@@ -27,7 +27,8 @@ process LAZYSLIDE_FEATUREEXTRACTION {
     }
 
     input:
-    tuple val(meta), path(slide, stageAs: 'source.zarr'), path(tiles, stageAs: 'tiles.zarr'), val(model)
+    tuple val(meta), path(slide, stageAs: 'source.zarr'), path(tiles, stageAs: 'tiles.zarr')
+    tuple val(model), val(model_options)
     val batch_size
 
     output:

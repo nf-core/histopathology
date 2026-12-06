@@ -83,8 +83,8 @@
                 "segmentation_model": {
                     "type": "string",
                     "default": "none",
-                    "pattern": "^(none|(instanseg|cellpose|classpose|nulite|histoplus)(, *(instanseg|cellpose|classpose|nulite|histoplus))*)$",
-                    "description": "Comma-separated models for instance segmentation: instanseg, cellpose, classpose, nulite, or histoplus. Use none to skip segmentation."
+                    "pattern": "^(none|(instanseg|cellpose|classpose|nulite|histoplus|pathosam)(, *(instanseg|cellpose|classpose|nulite|histoplus|pathosam))*)$",
+                    "description": "Comma-separated models for instance segmentation: instanseg, cellpose, classpose, nulite, histoplus, or pathosam. Use none to skip segmentation."
                 },
                 "segmentation_mpp": {
                     "type": "number",
@@ -114,10 +114,31 @@
                     ],
                     "description": "Enable CytoFormer cell typing with the selected organ head. Requires a segmentation model and Hugging Face model access."
                 },
+                "alhena_tissue": {
+                    "type": "string",
+                    "enum": [
+                        "BoneMarrow",
+                        "Breast",
+                        "Cervix",
+                        "Colon",
+                        "Heart",
+                        "Kidney",
+                        "Liver",
+                        "Lung",
+                        "LymphNode",
+                        "Ovary",
+                        "Pancreas",
+                        "Prostate",
+                        "Skin",
+                        "Tonsil",
+                        "Uterus"
+                    ],
+                    "description": "Annotate existing detections with the selected ALHENA tissue reference. Requires a segmentation model and Hugging Face model access."
+                },
                 "annotate_segmentations": {
                     "type": "string",
-                    "pattern": "^(instanseg|cellpose|classpose|nulite|histoplus)(, *(instanseg|cellpose|classpose|nulite|histoplus))*$",
-                    "description": "Comma-separated subset of --segmentation_model to classify with CytoFormer. Requires --cytoformer_organ. By default, CytoFormer classifies detections from all selected segmentation models."
+                    "pattern": "^(instanseg|cellpose|classpose|nulite|histoplus|pathosam)(, *(instanseg|cellpose|classpose|nulite|histoplus|pathosam))*$",
+                    "description": "Comma-separated subset of --segmentation_model to annotate. Requires --cytoformer_organ or --alhena_tissue. By default, each enabled classifier annotates all selected segmentation models."
                 },
                 "cell_neighborhood_radius_um": {
                     "type": "number",
@@ -150,6 +171,33 @@
                     "type": "string",
                     "pattern": "^[a-z0-9][a-z0-9_.-]*$",
                     "description": "Use this tile encoder's tissue domain map to produce tissue regions and assign segmented instances to regions."
+                }
+            }
+        },
+        "method_configuration": {
+            "title": "Method-specific options",
+            "type": "object",
+            "description": "Configure selected segmentation, classification, and embedding methods.",
+            "properties": {
+                "segmentation_options": {
+                    "type": "object",
+                    "description": "Keyword arguments keyed by selected segmentation model.",
+                    "additionalProperties": { "type": "object" }
+                },
+                "classification_options": {
+                    "type": "object",
+                    "description": "Keyword arguments keyed by selected cell classifier.",
+                    "additionalProperties": { "type": "object" }
+                },
+                "tile_embedding_options": {
+                    "type": "object",
+                    "description": "Keyword arguments keyed by selected tile encoder.",
+                    "additionalProperties": { "type": "object" }
+                },
+                "slide_embedding_options": {
+                    "type": "object",
+                    "description": "Keyword arguments keyed by selected slide embedding method.",
+                    "additionalProperties": { "type": "object" }
                 }
             }
         },
@@ -392,6 +440,9 @@
         },
         {
             "$ref": "#/$defs/tile_embedding_options"
+        },
+        {
+            "$ref": "#/$defs/method_configuration"
         },
         {
             "$ref": "#/$defs/tiling_qc_options"
