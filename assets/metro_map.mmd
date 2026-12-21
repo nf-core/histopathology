@@ -1,0 +1,139 @@
+%%metro title: nf-core/histopathology
+%%metro logo: ../docs/images/nf-core-histopathology_logo_light.png | ../docs/images/nf-core-histopathology_logo_dark.png
+%%metro logo_scale: 0.85
+%%metro legend: bl
+%%metro line_order: span
+%%metro diamond_style: symmetric
+%%metro output: ../docs/images/metro_map.svg
+
+%%metro line: qc         | Quality control (default)       | #2db572
+%%metro line: cells      | Cell segmentation & analysis    | #0570b0
+%%metro line: domains    | Tissue domains & regions        | #9b59b6
+%%metro line: embeddings | Tile & slide embeddings         | #e6842a
+
+%%metro files: wsi_in     | WSI  | Slides
+%%metro file:  h5ad_out   | H5AD
+%%metro file:  html_out   | HTML
+%%metro dir:   qupath_out | QuPath
+
+%%metro grid: preprocessing      | 0,0
+%%metro grid: qc_section         | 1,0
+%%metro grid: cell_analysis      | 1,1
+%%metro grid: embeddings_section | 1,2
+%%metro grid: integration        | 2,1
+%%metro grid: reporting          | 3,0
+
+%% Process mappings for live-progress mode (nf-metro serve / nf-metro check-mapping)
+%%metro process_scope: NFCORE_HISTOPATHOLOGY:HISTOPATHOLOGY
+
+%%metro process: ingest          | WSIDATA_INGEST
+%%metro process: tissue_detect   | LAZYSLIDE_FINDTISSUES
+%%metro process: tile_tissues    | LAZYSLIDE_TILETISSUES
+%%metro process: stain_norm      | STAIN_NORMALIZATION:SQUIDPY_NORMALIZE_FIT
+%%metro process: stain_norm      | STAIN_NORMALIZATION:SQUIDPY_NORMALIZE
+%%metro process: tile_qc         | QC:LAZYSLIDE_TILEQC
+%%metro process: tile_qc         | QC:LAZYSLIDE_TILEQC_FOCUSLITENN
+%%metro process: tile_qc         | QC:LAZYSLIDE_TILEQC_PATHPROFILERQC
+%%metro process: grandqc         | QC:GRANDQC_TILETISSUES
+%%metro process: grandqc         | QC:LAZYSLIDE_GRANDQC
+%%metro process: cell_seg        | SEGMENTATION:SEGMENTATION_TILETISSUES
+%%metro process: cell_seg        | SEGMENTATION:LAZYSLIDE_CELLS
+%%metro process: seg_agree       | SEGMENTATION:SPATIALDATA_SEGMENTATIONAGREEMENT
+%%metro process: cytoformer      | CYTOFORMER_CLASSIFY
+%%metro process: cell_comp       | SPATIALDATA_CELLTYPECOMPOSITION
+%%metro process: neighborhoods   | SQUIDPY_NEIGHBORHOODENRICHMENT
+%%metro process: niches          | SQUIDPY_NICHES
+%%metro process: tile_emb        | TILE_EMBEDDINGS:EMBEDDING_TILETISSUES
+%%metro process: tile_emb        | TILE_EMBEDDINGS:EMBEDDING_TILETISSUES_10X
+%%metro process: tile_emb        | TILE_EMBEDDINGS:LAZYSLIDE_FEATUREEXTRACTION
+%%metro process: slide_emb       | LAZYSLIDE_FEATUREAGGREGATION
+%%metro process: tissue_domains  | LAZYSLIDE_SPATIALDOMAIN
+%%metro process: tissue_regions  | LAZYSLIDE_TISSUEREGIONS
+%%metro process: cell_features   | SPATIALDATA_CELLFEATURES
+%%metro process: multiqc         | MULTIQC
+%%metro process: qupath          | SPATIALDATA_QUPATHEXPORT
+%%metro process: qupath          | QUPATH_PROJECT
+
+graph LR
+    subgraph preprocessing [Pre-processing]
+        wsi_in[ ]
+        ingest[WSIData Ingest]
+        tissue_detect[Tissue Detection]
+        tile_tissues[Tissue Tiling]
+        stain_norm[Stain Normalization]
+
+        wsi_in -->|qc,cells,domains,embeddings| ingest
+        ingest -->|qc,cells,domains,embeddings| tissue_detect
+        tissue_detect -->|qc| tile_tissues
+        tissue_detect -->|cells,domains,embeddings| stain_norm
+    end
+
+    subgraph qc_section [Quality control]
+        tile_qc[Tile QC]
+        grandqc[GrandQC]
+    end
+
+    subgraph cell_analysis [Cell segmentation & spatial analysis]
+        cell_seg[Cell Segmentation]
+        seg_agree[Seg. Agreement]
+        cytoformer[CytoFormer]
+        cell_comp[Cell Composition]
+        neighborhoods[Neighborhoods]
+        niches[Spatial Niches]
+        _spatial_out
+        _cells_out
+
+        cell_seg -->|cells| seg_agree
+        cell_seg -->|cells| cytoformer
+        cytoformer -->|cells| cell_comp
+        cell_comp -->|cells| neighborhoods
+        cell_comp -->|cells| niches
+        neighborhoods -->|cells| _spatial_out
+        niches -->|cells| _spatial_out
+        seg_agree -->|cells| _cells_out
+        _spatial_out -->|cells| _cells_out
+    end
+
+    subgraph embeddings_section [Embeddings & tissue domains]
+        tile_emb[Tile Embeddings]
+        slide_emb[Slide Embeddings]
+        h5ad_out[ ]
+        tissue_domains[Tissue Domains]
+
+        tile_emb -->|embeddings| slide_emb
+        slide_emb -->|embeddings| h5ad_out
+        tile_emb -->|domains| tissue_domains
+    end
+
+    subgraph integration [Regions & cell features]
+        tissue_regions[Tissue Regions]
+        cell_features[Cell Features]
+
+        tissue_regions -->|domains| cell_features
+    end
+
+    subgraph reporting [Reporting & export]
+        _rep_in
+        multiqc[MultiQC]
+        html_out[ ]
+        qupath[QuPath Export]
+        qupath_out[ ]
+
+        _rep_in -->|qc,cells,domains| multiqc
+        _rep_in -->|qc,cells,domains| qupath
+        multiqc -->|qc,cells,domains| html_out
+        qupath -->|qc,cells,domains| qupath_out
+    end
+
+    %% Inter-section edges
+    tile_tissues -->|qc| tile_qc
+    tile_tissues -->|qc| grandqc
+    stain_norm -->|cells| cell_seg
+    stain_norm -->|domains,embeddings| tile_emb
+
+    _cells_out -->|cells| cell_features
+    tissue_domains -->|domains| tissue_regions
+
+    tile_qc -->|qc| _rep_in
+    grandqc -->|qc| _rep_in
+    cell_features -->|cells,domains| _rep_in
