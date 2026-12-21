@@ -1,11 +1,11 @@
 nextflow_process {
-    name "Test CYTOFORMER_CLASSIFY"
+    name "Test LAZYSLIDE_ANNOTATE_CELLS"
     script "../main.nf"
-    process "CYTOFORMER_CLASSIFY"
+    process "LAZYSLIDE_ANNOTATE_CELLS"
 
     tag "modules"
     tag "modules_local"
-    tag "cytoformer/classify"
+    tag "lazyslide/annotatecells"
 
     test("Emit separate cell typing stores and MultiQC previews per segmentation model") {
         options "-stub"
@@ -41,8 +41,7 @@ nextflow_process {
             process {
                 """
                 input[0] = LAZYSLIDE_CELLS.out.cells.combine(WSIDATA_INGEST.out.slide, by: 0)
-                input[1] = 'colon'
-                input[2] = [batch_size: 4]
+                    .combine(channel.of(['cytoformer', 'colon', [batch_size: 4]]))
                 """
             }
         }
@@ -56,4 +55,25 @@ nextflow_process {
             assert snapshot(stores, previews).match()
         }
     }
+    test("Emit a distinct ALHENA annotation store and preview") {
+        options "-stub"
+
+        when {
+            process {
+                """
+                def root = java.nio.file.Files.createTempDirectory('alhena-annotation')
+                def instances = java.nio.file.Files.createDirectory(root.resolve('test.instanseg.cells.zarr'))
+                def slide = java.nio.file.Files.createDirectory(root.resolve('slide.zarr'))
+                input[0] = channel.of([[id: 'test'], instances, slide, 'alhena', 'Colon', [axis: 'compartment_v1']])
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            assert process.out.cell_types.collect { meta, store -> [meta.id, path(store).fileName.toString()] } == [['test', 'test.instanseg.alhena.zarr']]
+            assert process.out.multiqc_files.collect { path(it).fileName.toString() } == ['test.instanseg.alhena_mqc.json']
+        }
+    }
+
 }

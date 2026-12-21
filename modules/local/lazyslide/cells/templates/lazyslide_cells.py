@@ -177,6 +177,8 @@ def plot_instances(image, extent, instances, class_colors=None):
 
 
 name = "${model}"
+if name == "pathosam":
+    os.environ.setdefault("MICROSAM_CACHEDIR", str(Path(".micro_sam").resolve()))
 method_options = json.loads(${groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(model_options))})
 device = torch.device("${task.accelerator ? 'cuda' : 'cpu'}")
 shape_key = "cells" if name in ("cellpose", "classpose") else "nuclei"
@@ -276,5 +278,7 @@ packages = [
 ]
 if name in ("cellpose", "classpose"):
     packages.append("cellpose")
+if name == "pathosam":
+    packages.append("micro-sam")
 versions = {package: version(package) for package in packages}
 Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))

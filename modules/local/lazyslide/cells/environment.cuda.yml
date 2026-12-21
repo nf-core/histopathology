@@ -4,6 +4,7 @@ channels:
   - conda-forge
   - bioconda
 dependencies:
+  - conda-forge::bioimage-cpp=0.10.0
   - conda-forge::pip=26.0.1
   - conda-forge::python=3.13.13
   - pip:
@@ -11,7 +12,9 @@ dependencies:
       - dask==2026.11.0
       - dask-image==2026.5.0
       - lazyslide==0.13.0
-      - lazyslide-models==0.1.0
+      - PyQt6==6.7.1
+      - PyQt6-Qt6==6.7.3
+      - lazyslide-models[pathosam] @ https://github.com/nictru/lazyslide-models/releases/download/pathosam-ccf163d/lazyslide_models-0.1.0.post4.dev0%2Bccf163d-py3-none-any.whl#sha256=d9ee3404dfd23dc8c39f445631863dc48131934ce9490c04bf522cd8777fb60f
       - spatialdata==0.9.0
       - timm==1.0.31
       - torch==2.14.1+cu130

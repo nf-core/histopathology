@@ -256,10 +256,25 @@ class SlideExport:
             )
 
 
+def annotation_columns(annotated, key, instance_ids):
+    typing = annotated.attrs["cell_typing"]
+    classifier = typing["model"]
+    label = f"{classifier}_cell_type"
+    score = "cytoformer_probability" if classifier == "cytoformer" else f"{classifier}_score"
+    if table_key := typing.get("table"):
+        obs = annotated.tables[table_key].obs.set_index("instance_id")
+        classifications = obs[["label", "score"]].rename(columns={"label": label, "score": score})
+    else:
+        classifications = annotated.shapes[key][[label, score]]
+    if not classifications.index.is_unique or set(classifications.index) != set(instance_ids):
+        raise ValueError(f"{classifier} annotation instance IDs differ from the source segmentation.")
+    return classifications, label
+
+
 def export_results(export, stores):
-    typed = {
-        store.attrs["segmentation"]["model"]: store for store in stores["cell_types"]
-    }
+    typed = defaultdict(dict)
+    for store in stores["cell_types"]:
+        typed[store.attrs["segmentation"]["model"]][store.attrs["cell_typing"]["model"]] = store
     for store in stores["cells"]:
         model = store.attrs["segmentation"]["model"]
         key = "cells" if "cells" in store.shapes else "nuclei"
@@ -269,17 +284,23 @@ def export_results(export, stores):
             if not instances.index.is_unique:
                 raise ValueError(f"Duplicate instance IDs in {model}.")
             instances = instances.assign(instance_type=key)
-            annotated = typed.get(model)
-            if annotated is not None:
-                classifications = annotated.shapes[key][
-                    ["cytoformer_cell_type", "cytoformer_probability"]
-                ]
-                if not classifications.index.is_unique or set(
-                    classifications.index
-                ) != set(instances.index):
-                    raise ValueError(f"CytoFormer and {model} instance IDs differ.")
+            annotations = typed[model]
+            if annotated := annotations.get("cytoformer"):
+                classifications, class_column = annotation_columns(annotated, key, instances.index)
                 instances = instances.join(classifications)
-                class_column = "cytoformer_cell_type"
+            for name, annotated in annotations.items():
+                if name == "cytoformer":
+                    continue
+                classifications, label = annotation_columns(annotated, key, instances.index)
+                export.shapes(
+                    store,
+                    key,
+                    f"{model}.{name}",
+                    ["Segmentation", model, name],
+                    "detection",
+                    label,
+                    instances.join(classifications),
+                )
             for kind in ("cell_niches", "cell_features"):
                 for classifier, table in table_stores(stores, kind, model):
                     instances = add_table(

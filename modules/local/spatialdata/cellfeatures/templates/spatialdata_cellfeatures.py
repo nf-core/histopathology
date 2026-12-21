@@ -281,8 +281,9 @@ instance_type = segmentation.get(
     "instance_type", "nucleus" if shape_key == "nuclei" else "cell"
 )
 title = f"{sample} · {segmenter}"
-if classifier == "cytoformer":
-    title += f" + CytoFormer ({organ})"
+method_label = typing.get("display_name", f"CytoFormer ({organ})" if classifier == "cytoformer" else "")
+if method_label:
+    title += f" + {method_label}"
 slide = zarr.open_group("slide.zarr", mode="r").attrs["ingestion"]
 mpp = float(slide["mpp"])
 if not isfinite(mpp) or mpp <= 0:
@@ -306,11 +307,12 @@ if instances is not None and len(instances):
     if not instances.index.is_unique or not instances.index.astype(str).is_unique:
         raise ValueError("Cell or nucleus polygons must have unique instance IDs.")
     values, points, valid = measure(instances, mpp)
-    labels = (
-        instances.get(label_column, pd.Series(pd.NA, index=instances.index))
-        .astype("string")
-        .str.strip()
-    )
+    table_key = typing.get("table")
+    if table_key:
+        labels = source.tables[table_key].obs.set_index("instance_id")["label"].reindex(instances.index)
+    else:
+        labels = instances.get(label_column, pd.Series(pd.NA, index=instances.index))
+    labels = labels.astype("string").str.strip()
     labels = labels.fillna("Unclassified").replace("", "Unclassified")
     obs = pd.DataFrame(
         {

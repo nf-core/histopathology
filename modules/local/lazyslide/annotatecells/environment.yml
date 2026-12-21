@@ -12,8 +12,8 @@ dependencies:
       - cellpose==4.2.1.1
       - dask==2026.11.0
       - dask-image==2026.5.0
-      - lazyslide==0.13.0
-      - lazyslide-models==0.1.0
+      - lazyslide @ https://github.com/nictru/LazySlide/releases/download/cell-annotation-557aa94/lazyslide-0.13.0.post1.dev0%2B557aa94-py3-none-any.whl#sha256=ef1bc3f5be16722fadecf2b18d7daef0def1be091b6651575bfaaad780f93cb7
+      - lazyslide-models[alhena] @ https://github.com/nictru/lazyslide-models/releases/download/cell-annotation-f70f567/lazyslide_models-0.1.0.post5.dev0%2Bf70f567-py3-none-any.whl#sha256=73715ba1de69c33d2bfdb2b3c7d46c92da3f53dde2087fee4e968d86ec43b606
       - spatialdata==0.9.0
       - timm==1.0.31
       - wsidata==0.12.0

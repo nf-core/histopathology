@@ -20,7 +20,7 @@
                 "LAZYSLIDE_CELLS": {
                     "geopandas": "1.2.0",
                     "lazyslide": "0.13.0",
-                    "lazyslide-models": "0.1.0",
+                    "lazyslide-models": "0.1.0.post4.dev0+ccf163d",
                     "matplotlib": "3.11.2",
                     "spatialdata": "0.9.0",
                     "torch": "2.14.1",

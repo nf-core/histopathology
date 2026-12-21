@@ -1,0 +1,93 @@
+name: lazyslide_annotatecells
+description: Classify existing nuclei or cell instances in an H&E whole-slide image.
+keywords:
+  - histology
+  - nuclei
+  - cell type classification
+tools:
+  - cytoformer:
+      description: Molecularly supervised cell type classification of H&E images.
+      homepage: https://github.com/zhihuanglab/CytoFormer
+      documentation: https://github.com/zhihuanglab/CytoFormer#usage
+      doi: 10.1016/j.prpath.2026.100006
+      licence: ["Penn Academic Software License Agreement"]
+  - alhena:
+      description: Reference-based cell annotation on H&E.
+      homepage: https://github.com/prism-oncology/ALHENA
+      documentation: https://prism-oncology.github.io/ALHENA/api/celltyper/
+      doi: 10.64898/2026.10.20.760439
+      licence: ["CC-BY-NC-4.0"]
+input:
+  - - meta:
+        type: map
+        description: Sample metadata containing the slide ID.
+    - instances:
+        type: directory
+        description: SpatialData store with instance polygons and segmentation metadata.
+        pattern: "*.cells.zarr"
+    - slide:
+        type: directory
+        description: Original H&E slide as a WSIData store with an RGB image under the wsi key.
+        pattern: "*.zarr"
+    - classifier:
+        type: string
+        description: Cell annotation model, either cytoformer or alhena.
+    - tissue:
+        type: string
+        description: CytoFormer organ head or ALHENA tissue reference.
+    - method_options:
+        type: map
+        description: Classifier options such as batch_size or the ALHENA reference axis.
+output:
+  cell_types:
+    - - meta:
+          type: map
+          description: Sample metadata containing the slide ID.
+      - "${prefix}.${classifier}.zarr":
+          type: directory
+          description: SpatialData store with the original instance polygons and a linked annotation table.
+          pattern: "*.{cytoformer,alhena}.zarr"
+  multiqc_files:
+    - "${prefix}.${classifier}_mqc.json":
+        type: file
+        description: Class-colored mask overlay on an original H&E slide crop.
+        pattern: "*_mqc.json"
+  versions:
+    - versions.yml:
+        type: file
+        description: Software and checkpoint versions.
+        pattern: versions.yml
+topics:
+  versions:
+    - versions.yml:
+        type: file
+        description: Software and checkpoint versions.
+        pattern: versions.yml
+authors:
+  - "@nictru"
+maintainers:
+  - "@nictru"
+containers:
+  docker:
+    linux/arm64:
+      name: community.wave.seqera.io/library/pip_python_pytorch-cpu_torchvision_pruned:a08570fb835608fd
+      build_id: bd-a08570fb835608fd_1
+      scan_id: sc-fbb8610fe774104d_1
+    linux/amd64:
+      name: community.wave.seqera.io/library/pip_python_pytorch-cpu_torchvision_pruned:0055a9d337518bda
+      build_id: bd-0055a9d337518bda_1
+      scan_id: sc-fba9b56a69381de8_1
+  singularity:
+    linux/arm64:
+      name: oras://community.wave.seqera.io/library/pip_python_pytorch-cpu_torchvision_pruned:cb46a845d0d58fca
+      build_id: bd-cb46a845d0d58fca_1
+      https: https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/53/53eb38e8da026bed274de8b10a678cfd57d777075c8852cdf4a38a882c690383/data
+    linux/amd64:
+      name: oras://community.wave.seqera.io/library/pip_python_pytorch-cpu_torchvision_pruned:43d9debb9183894b
+      build_id: bd-43d9debb9183894b_1
+      https: https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/ab/abb7b40f0ada94beb0a638f8e21315d8de6dc78677fd896fbb093cbda17df3b0/data
+  conda:
+    linux/amd64:
+      lock_file: modules/local/lazyslide/annotatecells/.conda-lock/linux_amd64-bd-0055a9d337518bda_1.txt
+    linux/arm64:
+      lock_file: modules/local/lazyslide/annotatecells/.conda-lock/linux_arm64-bd-a08570fb835608fd_1.txt

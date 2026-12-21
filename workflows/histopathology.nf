@@ -9,7 +9,7 @@ include { LAZYSLIDE_FINDTISSUES   } from '../modules/local/lazyslide/findtissues
 include { LAZYSLIDE_TILETISSUES   } from '../modules/local/lazyslide/tiletissues/main'
 include { QC                     } from '../subworkflows/local/qc/main'
 include { SEGMENTATION           } from '../subworkflows/local/segmentation/main'
-include { CYTOFORMER_CLASSIFY    } from '../modules/local/cytoformer/classify/main'
+include { LAZYSLIDE_ANNOTATE_CELLS } from '../modules/local/lazyslide/annotatecells/main'
 include { SPATIALDATA_CELLTYPECOMPOSITION } from '../modules/local/spatialdata/celltypecomposition/main'
 include { SQUIDPY_NEIGHBORHOODENRICHMENT } from '../modules/local/squidpy/neighborhoodenrichment/main'
 include { SQUIDPY_NICHES         } from '../modules/local/squidpy/niches/main'
@@ -56,6 +56,7 @@ workflow HISTOPATHOLOGY {
     segmentation_mpp
     segmentation_options
     cytoformer_organ
+    alhena_tissue
     classification_options
     annotate_segmentations
     cell_neighborhood_radius_um
@@ -82,17 +83,18 @@ workflow HISTOPATHOLOGY {
         ? []
         : segmentation_model.split(',', -1).collect { model -> model.trim() }.unique()
     check_method_options('segmentation_options', segmentation_options, segmentation_models)
-    check_method_options('classification_options', classification_options, cytoformer_organ ? ['cytoformer'] : [])
-    if (cytoformer_organ && !segmentation_models) {
-        error('CytoFormer requires at least one --segmentation_model.')
+    def classifiers = [cytoformer: cytoformer_organ, alhena: alhena_tissue].findAll { _name, tissue -> tissue }
+    check_method_options('classification_options', classification_options, classifiers.keySet().toList())
+    if (classifiers && !segmentation_models) {
+        error('Cell typing requires at least one --segmentation_model.')
     }
-    def cytoformer_models = segmentation_models
+    def annotation_segmenters = segmentation_models
     if (annotate_segmentations != null) {
-        if (!cytoformer_organ) {
-            error('--annotate_segmentations requires --cytoformer_organ.')
+        if (!classifiers) {
+            error('--annotate_segmentations requires --cytoformer_organ or --alhena_tissue.')
         }
-        cytoformer_models = annotate_segmentations.split(',', -1).collect { model -> model.trim() }.unique()
-        def unselected_models = cytoformer_models - segmentation_models
+        annotation_segmenters = annotate_segmentations.split(',', -1).collect { model -> model.trim() }.unique()
+        def unselected_models = annotation_segmenters - segmentation_models
         if (unselected_models) {
             error("Every --annotate_segmentations must also be selected in --segmentation_model. Missing: ${unselected_models.join(', ')}.")
         }
@@ -101,8 +103,8 @@ workflow HISTOPATHOLOGY {
         error('Cell-type neighborhood enrichment requires at least one --segmentation_model.')
     }
     def native_cell_typing_models = ['classpose', 'nulite', 'histoplus'].intersect(segmentation_models)
-    if (cell_niche_radius_um != null && !cytoformer_organ && !native_cell_typing_models) {
-        error('Spatial cell niches require Classpose, NuLite, HistoPLUS, or CytoFormer cell typing.')
+    if (cell_niche_radius_um != null && !classifiers && !native_cell_typing_models) {
+        error('Spatial cell niches require Classpose, NuLite, HistoPLUS, CytoFormer, or ALHENA cell typing.')
     }
     if (cell_features && !segmentation_models) {
         error('Cell features require at least one --segmentation_model.')
@@ -147,7 +149,7 @@ workflow HISTOPATHOLOGY {
     def ch_cells = channel.empty()
     def ch_segmentation_agreement = channel.empty()
     if (segmentation_models) {
-        def unsupported_models = segmentation_models - ['instanseg', 'cellpose', 'classpose', 'nulite', 'histoplus']
+        def unsupported_models = segmentation_models - ['instanseg', 'cellpose', 'classpose', 'nulite', 'histoplus', 'pathosam']
         if (unsupported_models) {
             error("Unsupported segmentation models: ${unsupported_models.join(', ')}.")
         }
@@ -169,13 +171,15 @@ workflow HISTOPATHOLOGY {
     }
 
     def ch_cell_types = channel.empty()
-    if (cytoformer_organ) {
+    if (classifiers) {
+        def annotation_methods = classifiers.collect { name, tissue -> [name, tissue, classification_options?.get(name) ?: [:]] }
         def ch_typing_inputs = ch_cells
-            .filter { _meta, store -> cytoformer_models.any { model -> store.name.endsWith(".${model}.cells.zarr") } }
+            .filter { _meta, store -> annotation_segmenters.any { model -> store.name.endsWith(".${model}.cells.zarr") } }
             .combine(WSIDATA_INGEST.out.slide, by: 0)
-        CYTOFORMER_CLASSIFY(ch_typing_inputs, cytoformer_organ, classification_options?.cytoformer ?: [:])
-        ch_cell_types = CYTOFORMER_CLASSIFY.out.cell_types
-        ch_multiqc_files = ch_multiqc_files.mix(CYTOFORMER_CLASSIFY.out.multiqc_files)
+            .combine(channel.fromList(annotation_methods))
+        LAZYSLIDE_ANNOTATE_CELLS(ch_typing_inputs)
+        ch_cell_types = LAZYSLIDE_ANNOTATE_CELLS.out.cell_types
+        ch_multiqc_files = ch_multiqc_files.mix(LAZYSLIDE_ANNOTATE_CELLS.out.multiqc_files)
     }
 
     def ch_classification_sources = ch_cells.mix(ch_cell_types)
@@ -321,7 +325,7 @@ workflow HISTOPATHOLOGY {
     }
 
     def segmentation_count = segmentation_models.size()
-    def annotation_count = cytoformer_organ ? cytoformer_models.size() : 0
+    def annotation_count = annotation_segmenters.size() * classifiers.size()
     def classified_source_count = segmentation_count + annotation_count
     def embedding_count = embedding_models.size()
     def feature_count = cell_features || cell_region_domain_model ? classified_source_count : 0
