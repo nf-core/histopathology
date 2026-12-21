@@ -63,11 +63,10 @@ Set `--segmentation_model instanseg` to segment nuclei. Segmentation uses the no
 | `classpose` | Instances with cell-type labels             | 256 × 256 px |
 | `nulite`    | Nuclei with cell-type labels                | 256 × 256 px |
 | `histoplus` | Nuclei with cell-type labels                | 224 × 224 px |
-| `pathosam`  | Nuclei                                      | 384 × 384 px |
 
 Set `--segmentation_mpp` to choose the tile resolution for all selected segmentation models. The default is 0.5 µm/px with 12.5% overlap. Use a resolution compatible with each selected checkpoint and supply calibrated slides scanned at that resolution or finer. Selected models with the same tile size share a grid. The pipeline reuses the regular grid if its size, MPP, and overlap match the model settings. For example, `--tile_px 512 --tile_mpp 0.5 --tile_overlap 0.125` shares the grid between InstanSeg and tile QC at the default segmentation resolution.
 
-InstanSeg, Cellpose, Classpose, NuLite, and PathoSAM load public weights on the compute worker. PathoSAM uses the ViT-B histopathology checkpoint and μSAM’s automatic instance segmentation decoder. By default, Classpose uses the CoNIC checkpoint, which expects 0.5 µm/px.
+InstanSeg, Cellpose, Classpose, and NuLite load public weights on the compute worker. By default, Classpose uses the CoNIC checkpoint, which expects 0.5 µm/px.
 
 For HistoPLUS, request access on the [model page](https://huggingface.co/Owkin-Bioptimus/histoplus) and store a Hugging Face read token with access to the repository as the `HF_TOKEN` [Nextflow secret](https://docs.seqera.io/nextflow/secrets). By default, LazySlide downloads the 20× checkpoint on the compute worker.
 
@@ -87,23 +86,9 @@ To restrict cell typing to specific segmenters, pass a comma-separated subset of
 
 Request access on Hugging Face and set the `HF_TOKEN` Nextflow secret to a read token with access. By default, each task with detected instances downloads the 2.7 GB checkpoint. Set `HF_HOME` to a shared cache visible and writable from the tasks to reuse the download. Add the `gpu` profile for CUDA inference. [CytoFormer checkpoint](https://huggingface.co/zhihuanglab/CytoFormer)
 
-### ALHENA cell typing
-
-Set `--alhena_tissue Colon` to assign cell types using ALHENA’s colon reference. The default `lineage_v1` axis predicts broad lineages. To use `compartment_v1`, set `classification_options.alhena.axis` in the parameter file. Both classifiers can run in the same workflow. Set `HF_HOME` to a shared writable cache to reuse downloads between tasks. The `HF_TOKEN` Nextflow secret needs read access to the UNI2-h backbone. [UNI2-h weights](https://huggingface.co/MahmoodLab/UNI2-h)
-
-### Annotating an existing shape layer in Python
-
-If the nucleus polygons are already in a LazySlide `WSIData` object, pass their shape key to `annotate_cells`. The slide needs a calibrated pixel size and the polygons must be aligned with the level-0 image. This example writes the table to `wsi.tables["nuclei_alhena"]`.
-
-```python
-from lazyslide import tl
-
-tl.annotate_cells(wsi, "alhena", shapes_key="nuclei", model_kwargs={"tissue": "Colon"})
-```
-
 ### Cell-type neighborhoods
 
-Set `--cell_neighborhood_radius_um` to enable Squidpy neighborhood enrichment for each slide and model. For example, `--segmentation_model classpose --cell_neighborhood_radius_um 30` connects classified instances whose centroids are within 30 µm. Choose a radius that matches the spatial scale of your analysis. Each enabled classifier produces a separate result for each source segmenter.
+Set `--cell_neighborhood_radius_um` to enable Squidpy neighborhood enrichment for each slide and model. For example, `--segmentation_model classpose --cell_neighborhood_radius_um 30` connects classified instances whose centroids are within 30 µm. Choose a radius that matches the spatial scale of your analysis. CytoFormer predictions, when enabled, produce a separate result for each source segmenter.
 
 Squidpy shuffles the predicted labels across the fixed graph. Set `--cell_neighborhood_permutations` to change the default of 1,000 shuffles.
 
@@ -111,7 +96,7 @@ The prebuilt neighborhood container targets AMD64. The module also provides a lo
 
 ### Spatial cell niches
 
-Set `--cell_niche_radius_um` to map local mixes of predicted cell types. For example, `--segmentation_model nulite --cell_niche_radius_um 30` clusters cells by the types of their neighbors within 30 µm. The analysis runs independently for each slide and cell-typing method. It supports native Classpose, NuLite, and HistoPLUS classes, as well as predictions from CytoFormer and ALHENA. Set `--cell_niche_resolution` to adjust the Leiden clustering resolution from its default of 0.5.
+Set `--cell_niche_radius_um` to map local mixes of predicted cell types. For example, `--segmentation_model nulite --cell_niche_radius_um 30` clusters cells by the types of their neighbors within 30 µm. The analysis runs independently for each slide and cell-typing method. It supports native Classpose, NuLite, and HistoPLUS classes and runs separately on CytoFormer predictions when enabled. Set `--cell_niche_resolution` to adjust the Leiden clustering resolution from its default of 0.5.
 
 ## Tile embeddings
 
@@ -162,9 +147,6 @@ segmentation_options:
 classification_options:
   cytoformer:
     batch_size: 8
-  alhena:
-    axis: compartment_v1
-    batch_size: 8
 tile_embedding_options:
   resnet50:
     batch_size: 32
@@ -175,8 +157,8 @@ slide_embedding_options:
     compile: true
 ```
 
-- **Segmentation** uses the loaded checkpoint's inference keywords for InstanSeg, Cellpose evaluation keywords for Cellpose, LazySlide model constructor keywords for Classpose, NuLite, and HistoPLUS, and μSAM mask generation keywords such as `foreground_threshold` and `min_size` for PathoSAM.
-- **Classification** uses `batch_size` for CytoFormer and ALHENA, and `axis` for ALHENA. Method options take precedence over the module's `ext.args` setting.
+- **Segmentation** uses the loaded checkpoint's inference keywords for InstanSeg, Cellpose evaluation keywords for Cellpose, and LazySlide model constructor keywords for Classpose, NuLite, and HistoPLUS.
+- **Classification** uses `batch_size` for CytoFormer. The method option takes precedence over the module's `ext.args` setting.
 - **Tile embedding** uses [LazySlide feature extraction keywords](https://lazyslide.readthedocs.io/en/stable/api/_autogen/lazyslide.tl.feature_extraction.html). Use `load_kws` for encoder-loading options accepted by the backend. The method's `batch_size` overrides `--embedding_batch_size`.
 - **Slide embedding** uses [LazySlide feature aggregation keywords](https://lazyslide.readthedocs.io/en/stable/api/_autogen/lazyslide.tl.feature_aggregation.html), such as `compile` for a learned encoder. The mean, median, and max pooling methods take no options.
 
@@ -194,7 +176,7 @@ Set `--cell_region_domain_model` to select one of the tile encoders used for tis
 --embedding_model resnet50 --tissue_domain_resolution 0.3 --cell_region_domain_model resnet50 --segmentation_model nulite
 ```
 
-Set `--cell_features` with at least one segmentation model to measure instance morphology on its own. With tissue regions enabled, morphology and regional composition run for every segmentation model and for each enabled classifier. If spatial cell niches are also enabled, the regional summaries include niche counts and densities for the corresponding predictions.
+Set `--cell_features` with at least one segmentation model to measure instance morphology on its own. With tissue regions enabled, morphology and regional composition run for every segmentation model and for each enabled CytoFormer classification. If spatial cell niches are also enabled, the regional summaries include niche counts and densities for the corresponding predictions.
 
 ## Running the pipeline
 

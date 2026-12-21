@@ -51,7 +51,6 @@ workflow NFCORE_HISTOPATHOLOGY {
         params.segmentation_mpp,
         params.segmentation_options,
         params.cytoformer_organ?.toString(),
-        params.alhena_tissue?.toString(),
         params.classification_options,
         params.annotate_segmentations,
         params.cell_neighborhood_radius_um,

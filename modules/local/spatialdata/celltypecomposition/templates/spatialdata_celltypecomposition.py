@@ -31,17 +31,13 @@ def tissue_area_mm2(mask):
     return tissue_pixels * (mpp / 1000) ** 2
 
 
-def class_counts(store, column, table_key):
+def class_counts(store, column):
     instances = store.shapes.get("cells", store.shapes.get("nuclei"))
     if instances is None or len(instances) == 0:
         return Counter()
-    if table_key:
-        labels = store.tables[table_key].obs.set_index("instance_id")["label"].reindex(instances.index)
-    elif column in instances:
-        labels = instances[column]
-    else:
+    if column not in instances:
         return Counter({"Unclassified": len(instances)})
-    labels = labels.astype("string").str.strip()
+    labels = instances[column].astype("string").str.strip()
     return Counter(labels.fillna("Unclassified").replace("", "Unclassified"))
 
 
@@ -69,12 +65,11 @@ typing = instances.attrs.get("cell_typing", {})
 organ = typing.get("organ")
 classifier = typing.get("model", "segmentation")
 label_column = "cytoformer_cell_type" if classifier == "cytoformer" else "class"
-method_label = typing.get("display_name", f"CytoFormer ({organ})" if classifier == "cytoformer" else "")
-model_label = f"{segmenter} + {method_label}" if method_label else segmenter
+model_label = f"{segmenter} + CytoFormer ({organ})" if classifier == "cytoformer" else segmenter
 
 mask = open_group("tissue.zarr", mode="r")
 area = tissue_area_mm2(mask)
-counts = class_counts(instances, label_column, typing.get("table"))
+counts = class_counts(instances, label_column)
 total = sum(counts.values())
 rows = []
 for cell_type, count in [(None, total), *sorted(counts.items())]:
