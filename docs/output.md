@@ -9,7 +9,7 @@ Paths are relative to `--outdir`. Set `--save_intermediates` to publish the stor
 | `01_preprocessing/slides/`            | Ingested whole-slide images                                                    |
 | `01_preprocessing/tissue_masks/`      | Tissue masks for each selected method                                          |
 | `01_preprocessing/normalized_slides/` | Stain-normalized slides                                                        |
-| `01_preprocessing/tiles/`             | Tissue tile grids                                                              |
+| `01_preprocessing/tiles/`             | Reference grids for tile QC and QuPath                                         |
 | `02_quality_control/slides/`          | GrandQC artifact maps                                                          |
 | `02_quality_control/tiles/`           | Image metrics, FocusLiteNN, and PathProfilerQC scores                          |
 | `03_segmentation/`                    | Segmented nuclei or cells and agreement scores                                 |
@@ -40,6 +40,13 @@ wsi = open_wsi(read_zarr("results/10_wsidata/<sample>.zarr"), image_key="wsi")
 The merger reads the images, labels, points, shapes and tables present in each SpatialData fragment. The regular grid from `<sample>.tiles.zarr` keeps its `tiles` key. Other layers use names such as `nuclei__instanseg.cells` and `tiles__resnet50.embeddings`. Tables refer to the renamed layers and retain their instance IDs.
 
 Look up a fragment by filename in `attrs["pipeline_outputs"]`. Its `elements` map records the original and merged layer names. For Zarr fragments, `attributes` also preserves the original store metadata.
+
+The reference grid, tile QC, GrandQC, segmentation and tile embedding fragments record their requested `tile_grid` even if no tiles passed the tissue filter. The fields are `tile_px`, `mpp` (null for native resolution), `overlap` and `background_fraction`. The WSIData `tile_spec` describes the resulting grid when tiles exist. Tile IDs are local to each grid. Use the matching geometries for each embedding table.
+
+```python
+outputs = wsi.attrs["pipeline_outputs"]
+grid = outputs["sample-1.resnet50.embeddings.zarr"]["attributes"]["tile_grid"]
+```
 
 ### QuPath project
 

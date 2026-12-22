@@ -2,11 +2,6 @@
     "-profile test": {
         "content": [
             {
-                "GRANDQC_TILETISSUES": {
-                    "lazyslide": "0.13.0",
-                    "spatialdata": "0.9.0",
-                    "wsidata": "0.12.0"
-                },
                 "LAZYSLIDE_CELLS": {
                     "geopandas": "1.2.0",
                     "lazyslide": "0.13.0",
@@ -59,7 +54,7 @@
                     "spatialdata": "0.9.0",
                     "wsidata": "0.12.0"
                 },
-                "SEGMENTATION_TILETISSUES": {
+                "MODEL_TILETISSUES": {
                     "lazyslide": "0.13.0",
                     "spatialdata": "0.9.0",
                     "wsidata": "0.12.0"

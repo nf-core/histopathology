@@ -7,44 +7,20 @@ keywords:
   - feature extraction
 components:
   - lazyslide/featureextraction
-  - lazyslide/tiletissues
 input:
   - ch_slides:
       type: file
       description: Ingested or normalized WSIData stores in tuples of metadata and slide paths.
       pattern: "*.zarr"
-  - ch_slides_with_masks:
-      type: file
-      description: Ingested slides with aligned tissue masks for building the embedding grid.
-      pattern: "*.zarr"
   - ch_tiles:
       type: file
-      description: Regular tile grids in tuples of metadata and store paths.
+      description: |
+        One matching grid per slide and model, with inference options.
+        Structure: [ val(meta), path(tiles), val(model), val(options) ]
       pattern: "*.tiles.zarr"
-  - tile_px:
-      type: integer
-      description: Regular tile width in pixels.
-  - tile_mpp:
-      type: float
-      description: Regular tile resolution in microns per pixel.
-  - tile_overlap:
-      type: float
-      description: Regular tile overlap fraction.
-  - background_fraction:
-      type: float
-      description: Maximum fraction of a tile that may fall outside tissue.
-  - models:
-      type: list
-      description: Selected tile encoder names.
   - batch_size:
       type: integer
       description: Number of tiles per inference batch.
-  - grid_overrides:
-      type: map
-      description: Tile size and resolution to use for encoders paired with learned slide encoders.
-  - model_options:
-      type: map
-      description: Feature extraction keyword arguments keyed by tile encoder.
 output:
   - embeddings:
       type: file

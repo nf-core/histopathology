@@ -1,5 +1,5 @@
 process LAZYSLIDE_TILETISSUES {
-    tag "${meta.id} (${tile_px} px)"
+    tag "${meta.id} (${grid.tile_px} px, ${grid.mpp ?: 'native'} MPP, overlap ${grid.overlap}, background ${grid.background_fraction})"
     label 'process_medium'
 
     conda "${moduleDir}/environment.yml"
@@ -9,13 +9,10 @@ process LAZYSLIDE_TILETISSUES {
 
     input:
     tuple val(meta), path(slide, stageAs: 'source.zarr'), path(tissue_mask, stageAs: 'tissue.zarr')
-    each tile_px
-    val mpp
-    val overlap
-    val background_fraction
+    each grid
 
     output:
-    tuple val(meta), path("${prefix}.tiles.zarr"), val(tile_px), emit: tiles
+    tuple val(meta), path("${prefix}.tiles.zarr"), val(grid), emit: tiles
     path "versions.yml", emit: versions, topic: versions
 
     when:
@@ -26,10 +23,10 @@ process LAZYSLIDE_TILETISSUES {
     if (!(prefix ==~ /[A-Za-z0-9_][A-Za-z0-9_.-]*/)) {
         error("Unsafe output prefix: ${prefix}")
     }
-    pixels = tile_px.toString().toInteger()
-    resolution = mpp in [null, ''] ? '' : mpp.toString().toBigDecimal()
-    tile_overlap = overlap.toString().toBigDecimal()
-    background = background_fraction.toString().toBigDecimal()
+    pixels = grid.tile_px.toString().toInteger()
+    resolution = grid.mpp in [null, ''] ? '' : grid.mpp.toString().toBigDecimal()
+    tile_overlap = grid.overlap.toString().toBigDecimal()
+    background = grid.background_fraction.toString().toBigDecimal()
     if (pixels <= 0 || (resolution != '' && resolution <= 0) || tile_overlap < 0 || tile_overlap >= 1 || background < 0 || background > 1) {
         error('Expected positive tile size and MPP, overlap in [0, 1), and background fraction in [0, 1].')
     }

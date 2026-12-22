@@ -89,8 +89,7 @@
                 "segmentation_mpp": {
                     "type": "number",
                     "exclusiveMinimum": 0,
-                    "default": 0.5,
-                    "description": "Segmentation tile resolution in microns per pixel. Applies to all selected segmentation models."
+                    "description": "Override the registry resolution (currently 0.5 µm/px) for all segmenters unless a model has its own grid.mpp override."
                 },
                 "cytoformer_organ": {
                     "type": "string",
@@ -157,11 +156,29 @@
             "title": "Method-specific options",
             "type": "object",
             "description": "Configure selected segmentation, classification, and embedding methods.",
+            "$defs": {
+                "tiled_method": {
+                    "type": "object",
+                    "properties": {
+                        "grid": {
+                            "type": "object",
+                            "properties": {
+                                "tile_px": { "type": "integer", "minimum": 1 },
+                                "mpp": { "type": "number", "exclusiveMinimum": 0 },
+                                "overlap": { "type": "number", "minimum": 0, "exclusiveMaximum": 1 },
+                                "background_fraction": { "type": "number", "minimum": 0, "maximum": 1 }
+                            },
+                            "additionalProperties": false
+                        }
+                    },
+                    "additionalProperties": true
+                }
+            },
             "properties": {
                 "segmentation_options": {
                     "type": "object",
-                    "description": "Keyword arguments keyed by selected segmentation model.",
-                    "additionalProperties": { "type": "object" }
+                    "description": "Options keyed by selected segmenter. Use grid to override tile_px, mpp, overlap or background_fraction.",
+                    "additionalProperties": { "$ref": "#/$defs/method_configuration/$defs/tiled_method" }
                 },
                 "classification_options": {
                     "type": "object",
@@ -170,8 +187,8 @@
                 },
                 "tile_embedding_options": {
                     "type": "object",
-                    "description": "Keyword arguments keyed by selected tile encoder.",
-                    "additionalProperties": { "type": "object" }
+                    "description": "Options keyed by selected tile encoder. Use grid to override tile_px, mpp, overlap or background_fraction. Learned slide encoders require their paired grid.",
+                    "additionalProperties": { "$ref": "#/$defs/method_configuration/$defs/tiled_method" }
                 },
                 "slide_embedding_options": {
                     "type": "object",
@@ -227,26 +244,26 @@
                     "type": "integer",
                     "minimum": 1,
                     "default": 256,
-                    "description": "Width and height of each square tile in pixels."
+                    "description": "Tile width and height in pixels for the reference grid used by tile QC and QuPath."
                 },
                 "tile_mpp": {
                     "type": "number",
                     "exclusiveMinimum": 0,
-                    "description": "Tile resolution in microns per pixel. Defaults to each slide's native resolution."
+                    "description": "Reference grid resolution in microns per pixel. Defaults to each slide's native resolution."
                 },
                 "tile_overlap": {
                     "type": "number",
                     "minimum": 0,
                     "exclusiveMaximum": 1,
                     "default": 0,
-                    "description": "Fractional overlap between adjacent tiles."
+                    "description": "Fractional overlap between adjacent tiles on the reference grid."
                 },
                 "tile_background_fraction": {
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1,
                     "default": 0.3,
-                    "description": "Maximum fraction of a tile that may fall outside the tissue mask."
+                    "description": "Default maximum background fraction for reference, segmentation and embedding tiles. GrandQC uses its own threshold."
                 },
                 "grandqc_variant": {
                     "type": "string",

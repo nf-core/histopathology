@@ -46,11 +46,13 @@ The pipeline fits the selected reference slide once and uses it to normalize eve
 
 Set `--tissue_segmentation_method` to one or more comma-separated methods. Choose `otsu` (the default), `entropy`, `grandqc-tissue`, `hest-tissue-segmentation`, or `pathprofiler`. The first method supplies the mask for normalization, tiling, and downstream analysis. All selected methods write masks and MultiQC previews. The learned methods use the slide's pixel size from the file metadata or samplesheet.
 
-The pipeline tiles the tissue on each ingested slide. Set `--save_intermediates` to publish the grid to `<OUTDIR>/01_preprocessing/tiles/<sample>.tiles.zarr`. Tiling defaults to 256 × 256 pixels at the slide's native resolution, with no overlap and at most 30% background per tile. Set `--tile_px`, `--tile_mpp`, `--tile_overlap`, or `--tile_background_fraction` to change these values.
+Tile QC and QuPath share a reference grid. It defaults to 256 × 256 pixels at the slide's native resolution with no overlap. Change this grid with `--tile_px`, `--tile_mpp`, and `--tile_overlap`. Set `--save_intermediates` to publish it to `<OUTDIR>/01_preprocessing/tiles/<sample>.tiles.zarr`.
+
+The pipeline reads the [model requirements](../assets/model_requirements.json) before scheduling tasks. For each slide it builds each distinct combination of tile size, resolution, overlap and maximum background fraction once, even across stages. Native resolution stays distinct from an explicit MPP. The default background limit for reference, segmentation and embedding grids is 30% (`--tile_background_fraction 0.3`). GrandQC allows 100% background. Supply slides calibrated at the finest requested resolution or finer. For example, 0.25 µm/px slides can supply 0.5 µm/px tiles, but the reverse requires upsampling.
 
 The pipeline measures brightness, contrast, sharpness, and saturation on the original slide tiles. With `--save_intermediates`, find `<sample>.tileqc.zarr`, `<sample>.focuslitenn.zarr`, and `<sample>.pathprofilerqc.zarr` in `<OUTDIR>/02_quality_control/tiles/`. The same flag publishes `<sample>.grandqc.zarr` to `<OUTDIR>/02_quality_control/slides/`. FocusLiteNN, PathProfilerQC, and GrandQC load their default model weights through LazySlide.
 
-GrandQC defaults to `7x`. Use `--grandqc_variant` to select `5x`, `7x`, or `10x`. The pipeline makes a separate overlapping 512 × 512 grid at 2 MPP for `5x`, 1.5 MPP for `7x`, or 1 MPP for `10x`.
+GrandQC defaults to `7x`. Use `--grandqc_variant` to select `5x`, `7x`, or `10x`. GrandQC uses 512 × 512 tiles with 50% overlap at 2 µm/px for `5x`, 1.5 µm/px for `7x`, or 1 µm/px for `10x`.
 
 ## Nucleus and cell segmentation
 
@@ -64,7 +66,7 @@ Set `--segmentation_model instanseg` to segment nuclei. Segmentation uses the no
 | `nulite`    | Nuclei with cell-type labels                | 256 × 256 px |
 | `histoplus` | Nuclei with cell-type labels                | 224 × 224 px |
 
-Set `--segmentation_mpp` to choose the tile resolution for all selected segmentation models. The default is 0.5 µm/px with 12.5% overlap. Use a resolution compatible with each selected checkpoint and supply calibrated slides scanned at that resolution or finer. Selected models with the same tile size share a grid. The pipeline reuses the regular grid if its size, MPP, and overlap match the model settings. For example, `--tile_px 512 --tile_mpp 0.5 --tile_overlap 0.125` shares the grid between InstanSeg and tile QC at the default segmentation resolution.
+The registry defaults to 0.5 µm/px with 12.5% overlap for these models. Set `--segmentation_mpp` to change the resolution for all selected segmenters. A [per-model grid](#overriding-a-model-grid) takes precedence over that setting. Choose a grid compatible with the checkpoint. For example, `--tile_px 512 --tile_mpp 0.5 --tile_overlap 0.125` shares the grid between InstanSeg and tile QC at the default segmentation resolution.
 
 InstanSeg, Cellpose, Classpose, and NuLite load public weights on the compute worker. By default, Classpose uses the CoNIC checkpoint, which expects 0.5 µm/px.
 
@@ -102,7 +104,16 @@ Set `--cell_niche_radius_um` to map local mixes of predicted cell types. For exa
 
 Set `--embedding_model resnet50` to generate one feature vector per tissue tile. To run several encoders, pass a comma-separated list such as `--embedding_model uni,uni2,gigapath-flash`. Embedding extraction is disabled by default and can run independently of cell segmentation.
 
-The pipeline uses non-overlapping tiles at 0.5 µm/px. Most encoders use 256 × 256 pixel tiles. ConceptCLIP and MUSK use 384 × 384, and CONCH v1.5, MedSigLIP, and TITAN use 448 × 448. Models that use the same tile size share a grid. The pipeline reuses the regular grid when its size, resolution, and overlap match. Supply slides calibrated at 0.5 µm/px or finer.
+Standalone encoders use non-overlapping tiles at 0.5 µm/px by default. The registry specifies the following extraction sizes.
+
+| Tile encoders                                                                                           | Tile size    |
+| ------------------------------------------------------------------------------------------------------- | ------------ |
+| `h-optimus-0`, `h-optimus-1`, `h0-mini`, `quiltnet-b16`, `quiltnet-b16-pmb`, `quiltnet-b32`, `resnet50` | 224 × 224 px |
+| `conceptclip`, `musk`                                                                                   | 384 × 384 px |
+| `conch_v1.5`, `medsiglip`, `titan`                                                                      | 448 × 448 px |
+| Other supported tile encoders                                                                           | 256 × 256 px |
+
+H-optimus, QuiltNet and ResNet50 previously used 256 px. Changing the extraction size changes the field of view and can change tile counts and embeddings. To reproduce the previous grid, set `grid.tile_px` to 256 for the affected encoder. Model preprocessing still runs after extraction. In particular, ResNet50 A1 resizes and center-crops even when given a 224 px tile.
 
 Embedding extraction uses the normalized slide when you supply a stain reference and the ingested slide when you omit it. Set `--embedding_batch_size` to change the default batch size of 16. Add the `gpu` profile for CUDA inference.
 
@@ -162,7 +173,39 @@ slide_embedding_options:
 - **Tile embedding** uses [LazySlide feature extraction keywords](https://lazyslide.readthedocs.io/en/stable/api/_autogen/lazyslide.tl.feature_extraction.html). Use `load_kws` for encoder-loading options accepted by the backend. The method's `batch_size` overrides `--embedding_batch_size`.
 - **Slide embedding** uses [LazySlide feature aggregation keywords](https://lazyslide.readthedocs.io/en/stable/api/_autogen/lazyslide.tl.feature_aggregation.html), such as `compile` for a learned encoder. The mean, median, and max pooling methods take no options.
 
-The pipeline manages task inputs, outputs, tiling, device, and credentials. Each task receives only its own method's options and records the supplied overrides in its output metadata. When resuming, a change to one method's options invalidates that method's tasks and downstream tasks that consume the changed outputs.
+The pipeline manages task inputs, outputs, device, and credentials. Each inference task receives only its own method's keyword arguments and records them in its output metadata. When resuming, a change to one method's options invalidates that method's tasks and downstream tasks that consume the changed outputs.
+
+### Overriding a model grid
+
+Set `grid` under a selected model in `segmentation_options` or `tile_embedding_options`. Supply any subset of `tile_px` (positive integer), `mpp` (positive µm/px), `overlap` (0 to less than 1) and `background_fraction` (0 to 1 inclusive). Omitted fields retain their defaults. The pipeline removes `grid` before passing the other options to the model.
+
+This params file shares a 512 px grid between InstanSeg and ResNet50 while keeping QuiltNet on its default grid.
+
+```yaml
+segmentation_model: instanseg
+segmentation_options:
+  instanseg:
+    grid:
+      mpp: 0.5
+embedding_model: resnet50,quiltnet-b32
+tile_embedding_options:
+  resnet50:
+    grid:
+      tile_px: 512
+      overlap: 0.125
+    batch_size: 8
+```
+
+A learned slide encoder fixes the grid for its paired tile encoder. For example, `--slide_embedding_method titan` selects 512 px even if you also request `--embedding_model titan`. A conflicting override fails before tiling. Pooling uses each encoder's selected grid.
+
+### Sources for the model requirements
+
+The [registry](../assets/model_requirements.json) stores extraction settings separately from model transforms. The [registry schema](../assets/schema_model_requirements.json) is checked by pre-commit and CI.
+
+- [H-optimus-0](https://huggingface.co/bioptimus/H-optimus-0) specifies 224 px at 0.5 µm/px. The [H-optimus family](https://github.com/rendeirolab/lazyslide-models/blob/v0.1.0/src/lazyslide_models/vision/h_optimus.py) and [QuiltNet variants](https://github.com/rendeirolab/lazyslide-models/blob/v0.1.0/src/lazyslide_models/multimodal/quiltnet.py) use 224 px transforms. [ResNet50 A1](https://huggingface.co/timm/resnet50.a1_in1k/blob/main/config.json) uses a 224 px input and a crop fraction of 0.95. The 0.5 µm/px setting for QuiltNet and ResNet50 is a pipeline default.
+- The [LazySlide Models multimodal registrations](https://github.com/rendeirolab/lazyslide-models/tree/v0.1.0/src/lazyslide_models/multimodal) specify minimum sizes for ConceptCLIP, MUSK, MedSigLIP and the TITAN/CONCH v1.5 aliases. The remaining standalone encoders retain the pipeline's 256 px fallback.
+- Learned slide pairings follow the [vision](https://github.com/rendeirolab/lazyslide-models/tree/v0.1.0/src/lazyslide_models/vision) and [multimodal](https://github.com/rendeirolab/lazyslide-models/tree/v0.1.0/src/lazyslide_models/multimodal) registrations. Their extraction grids preserve the [pipeline's paired encoder settings](https://github.com/nf-core/histopathology/blob/d4f839d64ff4553aed87aa1b73a9204e7c66967c/workflows/histopathology.nf#L225-L241).
+- The segmenters retain the [pipeline's default checkpoint sizes and overlap](https://github.com/nf-core/histopathology/blob/d4f839d64ff4553aed87aa1b73a9204e7c66967c/subworkflows/local/segmentation/main.nf#L19-L30). Check the [segmentation implementations](https://github.com/rendeirolab/lazyslide-models/tree/v0.1.0/src/lazyslide_models/segmentation) before switching checkpoint variants. [LazySlide's artifact detector](https://github.com/rendeirolab/LazySlide/blob/v0.13.0/src/lazyslide/segmentation/_artifact.py) defines the GrandQC resolutions. Its overlap and background limit follow the [pipeline QC settings](https://github.com/nf-core/histopathology/blob/d4f839d64ff4553aed87aa1b73a9204e7c66967c/subworkflows/local/qc/main.nf#L26-L29).
 
 ## Tissue domain maps
 

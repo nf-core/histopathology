@@ -24,18 +24,12 @@ input:
         type: directory
         description: Matching SpatialData store with the wsi_tissue label.
         pattern: "*.tissue.zarr"
-  - tile_px:
-      type: integer
-      description: Tile width and height in pixels at the requested MPP. Pass a list to build one grid for each size.
-  - mpp:
-      type: float
-      description: Tile resolution in microns per pixel. Pass an empty string to use the native slide MPP.
-  - overlap:
-      type: float
-      description: Fractional overlap between adjacent tiles in the range [0, 1).
-  - background_fraction:
-      type: float
-      description: Maximum fraction of a tile that may fall outside the tissue mask.
+  - grid:
+      type: map
+      description: |
+        Pass a list of grids to build for every slide. Each grid specifies tile_px (positive integer),
+        mpp (positive microns per pixel or an empty string for native resolution), overlap in [0, 1)
+        and background_fraction in [0, 1].
 output:
   tiles:
     - - meta:
@@ -45,9 +39,9 @@ output:
           type: directory
           description: SpatialData store containing tile shapes and a WSIData tile specification for slides with tiles.
           pattern: "*.tiles.zarr"
-      - tile_px:
-          type: integer
-          description: Tile width and height in pixels for this grid.
+      - grid:
+          type: map
+          description: The requested grid settings for routing tiles to matching models.
   versions:
     - versions.yml:
         type: file

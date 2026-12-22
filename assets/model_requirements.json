@@ -1,0 +1,36 @@
+{
+    "default_tile_encoder": { "tile_px": 256, "mpp": 0.5, "overlap": 0 },
+    "tile_encoders": {
+        "conceptclip": { "tile_px": 384, "mpp": 0.5 },
+        "conch_v1.5": { "tile_px": 448, "mpp": 0.5 },
+        "h-optimus-0": { "tile_px": 224, "mpp": 0.5 },
+        "h-optimus-1": { "tile_px": 224, "mpp": 0.5 },
+        "h0-mini": { "tile_px": 224, "mpp": 0.5 },
+        "medsiglip": { "tile_px": 448, "mpp": 0.5 },
+        "musk": { "tile_px": 384, "mpp": 0.5 },
+        "quiltnet-b16": { "tile_px": 224, "mpp": 0.5 },
+        "quiltnet-b16-pmb": { "tile_px": 224, "mpp": 0.5 },
+        "quiltnet-b32": { "tile_px": 224, "mpp": 0.5 },
+        "resnet50": { "tile_px": 224, "mpp": 0.5 },
+        "titan": { "tile_px": 448, "mpp": 0.5 }
+    },
+    "slide_encoders": {
+        "chief": { "tile_encoder": "chief", "tile_px": 256, "mpp": 1, "overlap": 0 },
+        "madeleine": { "tile_encoder": "conch-madeleine", "tile_px": 256, "mpp": 1, "overlap": 0 },
+        "moozy": { "tile_encoder": "lunit-dino-s8-moozy", "tile_px": 224, "mpp": 0.5, "overlap": 0 },
+        "prism": { "tile_encoder": "virchow", "tile_px": 224, "mpp": 0.5, "overlap": 0 },
+        "titan": { "tile_encoder": "titan", "tile_px": 512, "mpp": 0.5, "overlap": 0 }
+    },
+    "segmentation": {
+        "instanseg": { "tile_px": 512, "mpp": 0.5, "overlap": 0.125 },
+        "cellpose": { "tile_px": 256, "mpp": 0.5, "overlap": 0.125 },
+        "classpose": { "tile_px": 256, "mpp": 0.5, "overlap": 0.125 },
+        "nulite": { "tile_px": 256, "mpp": 0.5, "overlap": 0.125 },
+        "histoplus": { "tile_px": 224, "mpp": 0.5, "overlap": 0.125 }
+    },
+    "grandqc": {
+        "5x": { "tile_px": 512, "mpp": 2, "overlap": 0.5, "background_fraction": 1 },
+        "7x": { "tile_px": 512, "mpp": 1.5, "overlap": 0.5, "background_fraction": 1 },
+        "10x": { "tile_px": 512, "mpp": 1, "overlap": 0.5, "background_fraction": 1 }
+    }
+}

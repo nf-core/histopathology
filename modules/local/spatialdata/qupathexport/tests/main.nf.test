@@ -50,10 +50,7 @@ nextflow_process {
                 process {
                     """
                     input[0] = WSIDATA_INGEST.out.slide.join(LAZYSLIDE_FINDTISSUES.out.mask.map { meta, mask, _method -> [meta, mask] })
-                    input[1] = 128
-                    input[2] = 0.5
-                    input[3] = 0
-                    input[4] = 0.3
+                    input[1] = [[tile_px: 128, mpp: 0.5, overlap: 0, background_fraction: 0.3]]
                     """
                 }
             }
@@ -64,7 +61,7 @@ nextflow_process {
                 """
                 input[0] = WSIDATA_INGEST.out.slide
                     .join(LAZYSLIDE_FINDTISSUES.out.mask.map { meta, mask, _method -> [meta, mask] })
-                    .join(LAZYSLIDE_TILETISSUES.out.tiles.map { meta, tiles, _pixels -> [meta, tiles] })
+                    .join(LAZYSLIDE_TILETISSUES.out.tiles.map { meta, tiles, _grid -> [meta, tiles] })
                     .map { meta, slide, mask, tiles -> [meta, ['original', 'tissue', 'tiles'], [slide, mask, tiles]] }
                 """
             }

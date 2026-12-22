@@ -17,21 +17,15 @@ nextflow_workflow {
                 def inputs = java.nio.file.Files.createTempDirectory('embedding-inputs')
                 def slides = ['slide-a', 'slide-b'].collect { id ->
                     def slide = java.nio.file.Files.createDirectory(inputs.resolve(id + '.zarr'))
-                    def mask = java.nio.file.Files.createDirectory(inputs.resolve(id + '.tissue.zarr'))
                     def grid = java.nio.file.Files.createDirectory(inputs.resolve(id + '.tiles.zarr'))
-                    [[id: id], slide, mask, grid]
+                    [[id: id], slide, grid]
                 }
-                input[0] = channel.fromList(slides).map { meta, slide, mask, grid -> [meta, slide] }
-                input[1] = channel.fromList(slides).map { meta, slide, mask, grid -> [meta, slide, mask] }
-                input[2] = channel.fromList(slides).map { meta, slide, mask, grid -> [meta, grid] }
-                input[3] = 256
-                input[4] = 0.5
-                input[5] = 0
-                input[6] = 0.3
-                input[7] = ['resnet50', 'uni', 'uni2', 'lunit-bt', 'musk', 'conceptclip', 'conch_v1.5', 'chief', 'conch-madeleine']
-                input[8] = 8
-                input[9] = [chief: [256, 1.0], 'conch-madeleine': [256, 1.0]]
-                input[10] = [resnet50: [batch_size: 4]]
+                def models = ['resnet50', 'uni', 'uni2', 'lunit-bt', 'musk', 'conceptclip', 'conch_v1.5', 'chief', 'conch-madeleine']
+                input[0] = channel.fromList(slides).map { meta, slide, _grid -> [meta, slide] }
+                input[1] = channel.fromList(slides).flatMap { meta, _slide, grid ->
+                    models.collect { model -> [meta, grid, model, model == 'resnet50' ? [batch_size: 4] : [:]] }
+                }
+                input[2] = 8
                 """
             }
         }
@@ -39,10 +33,8 @@ nextflow_workflow {
         then {
             assert workflow.success
             def tasks = workflow.trace.tasks().collect { it.name.tokenize(':').last().tokenize(' ').first() }
-            assert tasks.count('EMBEDDING_TILETISSUES') == 4
-            assert tasks.count('EMBEDDING_TILETISSUES_10X') == 2
             assert tasks.count('LAZYSLIDE_FEATUREEXTRACTION') == 18
-            assert tasks.size() == 24
+            assert tasks.size() == 18
             def stores = workflow.out.embeddings.collect { meta, store, model ->
                 assert path(store).fileName.toString() == "${meta.id}.${model}.embeddings.zarr"
                 path(store).fileName.toString()

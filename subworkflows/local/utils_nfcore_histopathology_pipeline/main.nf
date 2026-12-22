@@ -36,8 +36,7 @@ workflow PIPELINE_INITIALISATION {
     help_full          // boolean: Show the full help message
     show_hidden        // boolean: Show hidden parameters in the help message
     stain_reference    //  string: Optional sample ID used to fit the stain reference
-    segmentation_model // string: Selected segmentation models, or 'none'
-    segmentation_mpp   //  number: Segmentation tile resolution in microns per pixel
+    finest_mpp         //  number: Finest explicit resolution among all requested tile grids
 
     main:
 
@@ -115,20 +114,17 @@ workflow PIPELINE_INITIALISATION {
     if (stain_reference && !sample_counts.containsKey(stain_reference)) {
         error("Reference sample '${stain_reference}' was not found in the samplesheet. Check --stain_reference.")
     }
-    if (segmentation_model && segmentation_model != 'none') {
-        def target_mpp = segmentation_mpp.toString().toBigDecimal()
-        def incompatible = slides
-            .collect { row -> row[0] }
-            .findAll { meta ->
-                meta.mpp !in [null, []] && meta.mpp.toString().toBigDecimal() > target_mpp
-            }
-        if (incompatible) {
-            def samples = incompatible.collect { meta -> "  - ${meta.id} (${meta.mpp} µm/px)" }
-            error(
-                "Segmentation requires slides at ${target_mpp} µm/px or finer. These samples would require upsampling:\n" +
-                "${samples.join('\n')}\nUse higher-resolution slides, choose a compatible --segmentation_mpp, or set --segmentation_model none."
-            )
+    def incompatible = slides
+        .collect { row -> row[0] }
+        .findAll { meta ->
+            meta.mpp !in [null, []] && meta.mpp.toString().toBigDecimal() > finest_mpp
         }
+    if (incompatible) {
+        def samples = incompatible.collect { meta -> "  - ${meta.id} (${meta.mpp} µm/px)" }
+        error(
+            "The selected tile grids require slides at ${finest_mpp} µm/px or finer. These samples would require upsampling:\n" +
+            "${samples.join('\n')}\nUse higher-resolution slides or choose compatible models and grid settings."
+        )
     }
     def ch_samplesheet = channel.fromList(slides)
         .map { row -> validateInputSamplesheet(row) }
