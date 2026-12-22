@@ -158,7 +158,7 @@ slide_embedding_options:
 ```
 
 - **Segmentation** uses the loaded checkpoint's inference keywords for InstanSeg, Cellpose evaluation keywords for Cellpose, and LazySlide model constructor keywords for Classpose, NuLite, and HistoPLUS.
-- **Classification** uses `batch_size` for CytoFormer. The method option takes precedence over the module's `ext.args` setting.
+- **Classification** uses `classification_options.cytoformer.batch_size` (default 16). If you previously set `--batch-size` through `ext.args`, move that value to your params file as shown above.
 - **Tile embedding** uses [LazySlide feature extraction keywords](https://lazyslide.readthedocs.io/en/stable/api/_autogen/lazyslide.tl.feature_extraction.html). Use `load_kws` for encoder-loading options accepted by the backend. The method's `batch_size` overrides `--embedding_batch_size`.
 - **Slide embedding** uses [LazySlide feature aggregation keywords](https://lazyslide.readthedocs.io/en/stable/api/_autogen/lazyslide.tl.feature_aggregation.html), such as `compile` for a learned encoder. The mean, median, and max pooling methods take no options.
 

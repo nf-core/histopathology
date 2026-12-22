@@ -47,7 +47,6 @@ process CYTOFORMER_CLASSIFY {
     if (!(organ ==~ /[a-z_]+/)) {
         error("Invalid CytoFormer organ: ${organ}")
     }
-    cli_args     = groovy.json.JsonOutput.toJson(task.ext.args ?: '')
     options_json = groovy.json.JsonOutput.toJson(method_options)
     template('cytoformer_classify.py')
 

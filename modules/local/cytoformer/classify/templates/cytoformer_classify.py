@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 
-import argparse
 import base64
 import json
 import os
-import shlex
 from html import escape
 from importlib.metadata import version
 from io import BytesIO
@@ -208,15 +206,12 @@ def write_multiqc(prefix, sample, source_model, organ, count, image=None):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--batch-size", type=int, default=16)
-    args = vars(parser.parse_args(shlex.split(${cli_args})))
     method_options = json.loads(r"""${options_json}""")
-    if unknown := method_options.keys() - args.keys():
-        parser.error(f"Unsupported CytoFormer options: {', '.join(sorted(unknown))}.")
-    options = args | method_options
-    if type(options["batch_size"]) is not int or options["batch_size"] < 1:
-        parser.error("CytoFormer batch_size must be a positive integer.")
+    if unknown := method_options.keys() - {"batch_size"}:
+        raise ValueError(f"Unsupported CytoFormer options: {', '.join(sorted(unknown))}.")
+    batch_size = method_options.get("batch_size", 16)
+    if type(batch_size) is not int or batch_size < 1:
+        raise ValueError("CytoFormer batch_size must be a positive integer.")
 
     prefix = "${prefix}"
     organ = "${organ}"
@@ -233,7 +228,7 @@ def main():
             raise RuntimeError("CytoFormer requested CUDA, but no CUDA device is visible.")
         torch.set_num_threads(int("${task.cpus}"))
         wsi = open_wsi(read_zarr("original.zarr"), image_key="wsi")
-        classes = classify(instances, wsi, organ, device, **options)
+        classes = classify(instances, wsi, organ, device, batch_size=batch_size)
         image = plot_classes(wsi, instances, classes)
 
     segmentation.attrs["cell_typing"] = {

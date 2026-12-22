@@ -28,7 +28,7 @@ input:
       description: Organ whose CytoFormer classification head to use.
   - method_options:
       type: map
-      description: CytoFormer options. Supply batch_size to override the module default or ext.args.
+      description: CytoFormer options. Set batch_size to a positive integer to override the default of 16.
 output:
   cell_types:
     - - meta:
