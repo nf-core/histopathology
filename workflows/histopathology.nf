@@ -33,13 +33,6 @@ include { methodsDescriptionText } from '../subworkflows/local/utils_nfcore_hist
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 
-def check_method_options(parameter, options, methods) {
-    def unused = (options?.keySet() ?: []) - methods
-    if (unused) {
-        error("Unselected methods in --${parameter}: ${unused.join(', ')}.")
-    }
-}
-
 workflow HISTOPATHOLOGY {
 
     take:
@@ -54,9 +47,7 @@ workflow HISTOPATHOLOGY {
     grandqc_variant
     segmentation_model
     segmentation_mpp
-    segmentation_options
     cytoformer_organ
-    classification_options
     annotate_segmentations
     cell_neighborhood_radius_um
     cell_neighborhood_permutations
@@ -66,9 +57,7 @@ workflow HISTOPATHOLOGY {
     cell_region_domain_model
     embedding_model
     embedding_batch_size
-    tile_embedding_options
     slide_embedding_method
-    slide_embedding_options
     tissue_domain_resolution
     export_qupath
     multiqc_config
@@ -81,8 +70,6 @@ workflow HISTOPATHOLOGY {
     def segmentation_models = (!segmentation_model || segmentation_model == 'none')
         ? []
         : segmentation_model.split(',', -1).collect { model -> model.trim() }.unique()
-    check_method_options('segmentation_options', segmentation_options, segmentation_models)
-    check_method_options('classification_options', classification_options, cytoformer_organ ? ['cytoformer'] : [])
     if (cytoformer_organ && !segmentation_models) {
         error('CytoFormer requires at least one --segmentation_model.')
     }
@@ -113,13 +100,8 @@ workflow HISTOPATHOLOGY {
     }
     WSIDATA_INGEST(ch_ingest)
     def tissue_methods = tissue_segmentation_method.split(',', -1).collect { method -> method.trim() }.unique()
-    def ch_tissue_inputs = WSIDATA_INGEST.out.slide
-        .combine(channel.fromList(tissue_methods))
-        .multiMap { meta, slide, method ->
-            data: tuple(meta, slide)
-            settings: method
-        }
-    LAZYSLIDE_FINDTISSUES(ch_tissue_inputs.data, ch_tissue_inputs.settings)
+    def ch_tissue_inputs = WSIDATA_INGEST.out.slide.combine(channel.fromList(tissue_methods))
+    LAZYSLIDE_FINDTISSUES(ch_tissue_inputs)
 
     def ch_primary_masks = LAZYSLIDE_FINDTISSUES.out.mask
         .filter { _meta, _mask, method -> method == tissue_methods[0] }
@@ -161,7 +143,6 @@ workflow HISTOPATHOLOGY {
             tile_background_fraction,
             segmentation_models,
             segmentation_mpp,
-            segmentation_options ?: [:],
         )
         ch_cells = SEGMENTATION.out.cells
         ch_segmentation_agreement = SEGMENTATION.out.agreement
@@ -173,7 +154,7 @@ workflow HISTOPATHOLOGY {
         def ch_typing_inputs = ch_cells
             .filter { _meta, store -> cytoformer_models.any { model -> store.name.endsWith(".${model}.cells.zarr") } }
             .combine(WSIDATA_INGEST.out.slide, by: 0)
-        CYTOFORMER_CLASSIFY(ch_typing_inputs, cytoformer_organ, classification_options?.cytoformer ?: [:])
+        CYTOFORMER_CLASSIFY(ch_typing_inputs, cytoformer_organ)
         ch_cell_types = CYTOFORMER_CLASSIFY.out.cell_types
         ch_multiqc_files = ch_multiqc_files.mix(CYTOFORMER_CLASSIFY.out.multiqc_files)
     }
@@ -231,8 +212,6 @@ workflow HISTOPATHOLOGY {
         [(pair.tile_model): pair.grid]
     }
     embedding_models = (embedding_models + required_grids.keySet()).unique()
-    check_method_options('tile_embedding_options', tile_embedding_options, embedding_models)
-    check_method_options('slide_embedding_options', slide_embedding_options, slide_methods)
     if (slide_methods && !embedding_models) {
         error('Slide pooling requires --embedding_model or a learned --slide_embedding_method.')
     }
@@ -261,7 +240,6 @@ workflow HISTOPATHOLOGY {
             embedding_models,
             embedding_batch_size,
             required_grids,
-            tile_embedding_options ?: [:],
         )
         ch_embeddings = TILE_EMBEDDINGS.out.embeddings.map { meta, store, _model -> [meta, store] }
         if (tissue_domain_resolution != null) {
@@ -277,13 +255,9 @@ workflow HISTOPATHOLOGY {
                 .combine(ch_analysis_slides, by: 0)
                 .flatMap { meta, store, model, slide ->
                     slide_methods.findAll { method -> method in pooling_methods || slide_pairs[method].tile_model == model }
-                        .collect { method -> tuple(meta, store, slide, model, method) }
+                        .collect { method -> [meta, store, slide, model, method] }
                 }
-                .multiMap { meta, store, slide, model, method ->
-                    data: tuple(meta, store, slide, model)
-                    settings: tuple(method, slide_embedding_options?.get(method) ?: [:])
-                }
-            LAZYSLIDE_FEATUREAGGREGATION(ch_slide_inputs.data, ch_slide_inputs.settings)
+            LAZYSLIDE_FEATUREAGGREGATION(ch_slide_inputs)
             ch_slide_embeddings = LAZYSLIDE_FEATUREAGGREGATION.out.embeddings
         }
     }

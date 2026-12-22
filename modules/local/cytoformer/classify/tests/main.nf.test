@@ -24,14 +24,9 @@ nextflow_process {
                 script "../../../lazyslide/cells/main.nf"
                 process {
                     """
-                    def inputs = WSIDATA_INGEST.out.slide
+                    input[0] = WSIDATA_INGEST.out.slide
                         .combine(channel.of('instanseg', 'classpose'))
-                        .multiMap { meta, slide, model ->
-                            data: tuple(meta, slide, slide, slide)
-                            settings: tuple(model, [:])
-                        }
-                    input[0] = inputs.data
-                    input[1] = inputs.settings
+                        .map { meta, slide, model -> [meta, slide, slide, slide, model] }
                     """
                 }
             }
@@ -42,7 +37,6 @@ nextflow_process {
                 """
                 input[0] = LAZYSLIDE_CELLS.out.cells.combine(WSIDATA_INGEST.out.slide, by: 0)
                 input[1] = 'colon'
-                input[2] = [batch_size: 4]
                 """
             }
         }

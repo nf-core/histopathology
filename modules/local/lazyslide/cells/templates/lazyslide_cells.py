@@ -5,7 +5,6 @@ import json
 import os
 from html import escape
 from importlib.metadata import version
-from inspect import signature
 from io import BytesIO
 from pathlib import Path
 
@@ -58,42 +57,9 @@ def write_multiqc(
     Path(filename).write_text(json.dumps(payload), encoding="utf-8")
 
 
-def load_model(name, device, options):
-    if options.keys() & {"model_path", "token"}:
-        raise ValueError("Segmentation options must use the pipeline's model and credential sources.")
-
-    if name == "instanseg" and options:
-        from lazyslide_models.base import SegmentationOutput
-
-        class ConfiguredInstanseg(MODEL_REGISTRY["instanseg"]):
-            def __init__(self):
-                super().__init__()
-                reserved = {"self", "x", "args", "target_segmentation", "precomputed_seeds"}
-                accepted = {
-                    argument.name for argument in self.model.forward.schema.arguments
-                } - reserved
-                unknown = options.keys() - accepted
-                if unknown:
-                    raise ValueError(
-                        f"Unsupported InstanSeg inference options: {', '.join(sorted(unknown))}. "
-                        f"The loaded model accepts: {', '.join(sorted(accepted))}."
-                    )
-
-            @torch.inference_mode()
-            def segment(self, image):
-                masks = self.model(image, **options)
-                return SegmentationOutput(instance_map=masks.long().squeeze(1))
-
-        return ConfiguredInstanseg()
-
+def load_model(name, device):
     if name == "cellpose":
         from cellpose.models import CellposeModel
-
-        accepted = set(signature(CellposeModel.eval).parameters) - {
-            "self", "x", "batch_size", "kwargs"
-        }
-        if unknown := options.keys() - accepted:
-            raise ValueError(f"Unsupported Cellpose options: {', '.join(sorted(unknown))}.")
 
         class DeviceCellpose(MODEL_REGISTRY["cellpose"]):
             def __init__(self):
@@ -103,7 +69,7 @@ def load_model(name, device, options):
                     use_bfloat16=device.type == "cpu"
                     or torch.cuda.is_bf16_supported(including_emulation=False),
                 )
-                self.eval_kwargs = options
+                self.eval_kwargs = {}
 
         return DeviceCellpose()
     if name == "nulite" and device.type == "cuda":
@@ -111,18 +77,18 @@ def load_model(name, device, options):
         from torch.export.passes import move_to_device_pass
 
         class CudaNuLite(MODEL_REGISTRY["nulite"]):
-            def __init__(self, variant="H", magnification="20x"):
+            def __init__(self):
                 weights = hf_hub_download(
-                    "RendeiroLab/LazySlide-models", f"NuLite/NuLite_{variant}_exported.pt2"
+                    "RendeiroLab/LazySlide-models", "NuLite/NuLite_H_exported.pt2"
                 )
                 # Move device constants in the exported graph as well as its parameters.
                 self.model = move_to_device_pass(
                     torch.export.load(weights), device
                 ).module()
-                self.magnification = magnification
+                self.magnification = "20x"
 
-        return CudaNuLite(**options)
-    return MODEL_REGISTRY[name](**options)
+        return CudaNuLite()
+    return MODEL_REGISTRY[name]()
 
 
 def instance_crop(wsi, shapes):
@@ -177,28 +143,25 @@ def plot_instances(image, extent, instances, class_colors=None):
 
 
 name = "${model}"
-method_options = json.loads(${groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(model_options))})
 device = torch.device("${task.accelerator ? 'cuda' : 'cpu'}")
 shape_key = "cells" if name in ("cellpose", "classpose") else "nuclei"
 grid = read_zarr("tiles.zarr")
 tile_spec = grid.attrs["tile_spec"].get("tiles")
 shapes = {}
 
-if tile_spec or method_options:
+if tile_spec:
     if device.type == "cuda" and not torch.cuda.is_available():
         raise RuntimeError(
             "Segmentation requested CUDA, but no CUDA device is visible to the task."
         )
-    torch.set_num_threads(int("${task.cpus}"))
-    segmenter = load_model(name, device, method_options)
-
-if tile_spec:
     slide = read_zarr("source.zarr")
     slide.shapes["tiles"] = grid.shapes["tiles"]
     tissue_key = tile_spec["tissue_name"]
     slide.shapes[tissue_key] = grid.shapes[tissue_key]
     slide.attrs["tile_spec"] = grid.attrs["tile_spec"]
     wsi = open_wsi(slide, image_key="wsi")
+    torch.set_num_threads(int("${task.cpus}"))
+    segmenter = load_model(name, device)
     seg.cells(
         wsi,
         model=segmenter,
@@ -220,8 +183,6 @@ segmentation = {
     "instance_count": len(shapes[shape_key]) if shapes else 0,
     "tile_spec": tile_spec,
 }
-if method_options:
-    segmentation["method_options"] = method_options
 spatial_data = SpatialData(shapes=shapes, attrs={"segmentation": segmentation})
 output_path = Path("${prefix}.${model}.cells.zarr")
 zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})

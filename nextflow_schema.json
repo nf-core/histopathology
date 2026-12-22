@@ -153,33 +153,6 @@
                 }
             }
         },
-        "method_configuration": {
-            "title": "Method-specific options",
-            "type": "object",
-            "description": "Configure selected segmentation, classification, and embedding methods.",
-            "properties": {
-                "segmentation_options": {
-                    "type": "object",
-                    "description": "Keyword arguments keyed by selected segmentation model.",
-                    "additionalProperties": { "type": "object" }
-                },
-                "classification_options": {
-                    "type": "object",
-                    "description": "Keyword arguments keyed by selected cell classifier.",
-                    "additionalProperties": { "type": "object" }
-                },
-                "tile_embedding_options": {
-                    "type": "object",
-                    "description": "Keyword arguments keyed by selected tile encoder.",
-                    "additionalProperties": { "type": "object" }
-                },
-                "slide_embedding_options": {
-                    "type": "object",
-                    "description": "Keyword arguments keyed by selected slide embedding method.",
-                    "additionalProperties": { "type": "object" }
-                }
-            }
-        },
         "tile_embedding_options": {
             "title": "Tile embedding options",
             "type": "object",
@@ -419,9 +392,6 @@
         },
         {
             "$ref": "#/$defs/tile_embedding_options"
-        },
-        {
-            "$ref": "#/$defs/method_configuration"
         },
         {
             "$ref": "#/$defs/tiling_qc_options"
