@@ -72,7 +72,9 @@ nf-test test --tag subworkflows_local --profile +docker --verbose
 nf-test test --tag pipeline --profile +docker --verbose
 ```
 
-The pipeline test requires the `HF_TOKEN` Nextflow secret for gated models. If an intentional change affects its outputs, update the assertions in `tests/default.nf.test` and review the snapshot changes after running this command.
+The pipeline test uses both samples from the [upstream samplesheet](https://github.com/nictru/test-datasets/blob/histopathology/samplesheet.csv) and public model weights. It checks that each merged WSIData store contains only its own sample's results, verifies cell detection and embedding dimensions, and checks that MultiQC reports the enabled stages. Cover additional methods in module and subworkflow tests.
+
+If an intentional change affects pipeline outputs, update the assertions in `tests/default.nf.test` and review the snapshot changes after running this command.
 
 ```bash
 nf-test test --tag pipeline --profile +docker --verbose --update-snapshot

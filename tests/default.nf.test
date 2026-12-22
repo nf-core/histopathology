@@ -13,45 +13,52 @@ nextflow_pipeline {
         }
 
         then {
-            // stable_path: All files + folders in ${params.outdir}/ with a stable path (including file name)
-            // MultiQC skips Kaleido static plot export under Rosetta on Apple Silicon.
+            assert workflow.success
+            // Snapshot store paths and check the merged layers separately to avoid recording every Zarr chunk.
             def stable_path = getAllFilesFromDir(
                 params.outdir,
                 relative: true,
                 includeDir: true,
-                ignore: ['pipeline_info/*.{html,json,txt}', '08_multiqc/multiqc_plots', '08_multiqc/multiqc_plots/**']
+                ignore: [
+                    'pipeline_info/*.{html,json,txt}',
+                    '08_multiqc/multiqc_plots',
+                    '08_multiqc/multiqc_plots/**',
+                    '**/*.zarr/**',
+                ]
             )
-            // stable_content: All files in ${params.outdir}/ with stable content
             def stable_content = getAllFilesFromDir(params.outdir, ignoreFile: 'tests/.nftignore')
-            assert workflow.success
+
             def report = path("$outputDir/08_multiqc/multiqc_report.html").text
-            def report_sections = ['tissue', 'slide_qc', 'tile_qc', 'normalization', 'segmentation', 'cell_type_composition']
-            def slides = java.nio.file.Files.list(path("$outputDir/10_wsidata")).withCloseable { stores ->
-                stores.map { it.fileName.toString() }.sorted().toList()
-            }
-            slides.each { store ->
-                def sample = store - '.zarr'
-                def fragments = path("$outputDir/10_wsidata/$store/zarr.json").json.attributes.pipeline_outputs
+            def report_sections = ['tissue', 'slide_qc', 'tile_qc', 'segmentation', 'cell_type_composition']
+            assert report_sections.every { section -> report.contains("id=\"histopathology_${section}\"") }
+
+            def fragment_names = ['sample-1', 'sample-2'].collectMany { sample ->
+                def slide = "$outputDir/10_wsidata/${sample}.zarr"
+                def fragments = path("$slide/zarr.json").json.attributes.pipeline_outputs
                 assert fragments.keySet().every { name -> name.startsWith("${sample}.") }
+                assert java.nio.file.Files.isRegularFile(path("$slide/images/wsi/zarr.json"))
+                assert fragments["${sample}.instanseg.cells.zarr"].attributes.segmentation.instance_count > 0
                 assert fragments["${sample}.tiles.zarr"].elements.shapes.tiles == 'tiles'
                 def embeddings = fragments["${sample}.resnet50.embeddings.zarr"].elements
                 assert embeddings.shapes.tiles == 'tiles__resnet50.embeddings'
-                assert embeddings.tables.resnet50_tiles == 'resnet50_tiles__resnet50.embeddings'
+                def tile_table = embeddings.tables.resnet50_tiles
+                def tile_count = fragments["${sample}.resnet50.embeddings.zarr"].attributes.tile_embeddings.tile_count
+                assert tile_table == 'resnet50_tiles__resnet50.embeddings'
+                assert path("$slide/tables/$tile_table/X/zarr.json").json.shape == [tile_count, 2048]
+
                 def pooled = "${sample}.resnet50.mean.slide_embedding.h5ad"
-                assert fragments[pooled].elements.tables[pooled] == 'resnet50.mean.slide_embedding'
+                def slide_table = fragments[pooled].elements.tables[pooled]
+                assert slide_table == 'resnet50.mean.slide_embedding'
+                assert path("$slide/tables/$slide_table/X/zarr.json").json.shape == [1, 2048]
+                fragments.keySet().sort()
             }
-            assertAll(
-                { assert slides == ['sample-1.zarr', 'sample-2.zarr'] },
-                { assert report_sections.every { section -> report.contains("id=\"histopathology_${section}\"") } },
-                { assert snapshot(
-                    // pipeline versions.yml file for multiqc from which Nextflow version is removed because we test pipelines on multiple Nextflow versions
-                    removeNextflowVersion("$outputDir/pipeline_info/nf_core_histopathology_software_mqc_versions.yml"),
-                    // All stable path name, with a relative path
-                    stable_path,
-                    // All files with stable contents
-                    stable_content
-                ).match() }
-            )
+
+            assert snapshot(
+                removeNextflowVersion("$outputDir/pipeline_info/nf_core_histopathology_software_mqc_versions.yml"),
+                stable_path,
+                stable_content,
+                fragment_names
+            ).match()
         }
     }
 }
