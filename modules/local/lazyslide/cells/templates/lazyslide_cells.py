@@ -28,6 +28,8 @@ from zarr.storage import FsspecStore
 
 matplotlib.use("Agg")
 
+CELLPOSE_MODELS = {"cellpose", "classpose"}
+
 
 def write_multiqc(
     filename, *, kind, section, description, sample, figure=None, note=""
@@ -58,70 +60,79 @@ def write_multiqc(
     Path(filename).write_text(json.dumps(payload), encoding="utf-8")
 
 
+class InferenceOptions(torch.nn.Module):
+    """Pass options to a checkpoint while keeping LazySlide's segment() implementation."""
+
+    def __init__(self, checkpoint, options):
+        super().__init__()
+        self.checkpoint = checkpoint
+        self.options = options
+
+    def forward(self, image):
+        return self.checkpoint(image, **self.options)
+
+
+class DeviceCellpose(MODEL_REGISTRY["cellpose"]):
+    """Set device and precision before Cellpose loads its weights."""
+
+    def __init__(self, device, **options):
+        from cellpose.models import CellposeModel
+
+        self.model = CellposeModel(device=device, use_bfloat16=device.type == "cpu")
+        self.eval_kwargs = options
+
+
+class CudaNuLite(MODEL_REGISTRY["nulite"]):
+    """Move the exported graph's device constants before converting it to a module."""
+
+    def __init__(self, device, variant="H", magnification="20x"):
+        from huggingface_hub import hf_hub_download
+        from torch.export.passes import move_to_device_pass
+
+        weights = hf_hub_download(
+            "RendeiroLab/LazySlide-models", f"NuLite/NuLite_{variant}_exported.pt2"
+        )
+        self.model = move_to_device_pass(torch.export.load(weights), device).module()
+        self.magnification = magnification
+
+
+def check_options(name, options, accepted):
+    if unknown := options.keys() - accepted:
+        raise ValueError(
+            f"Unsupported {name} options: {', '.join(sorted(unknown))}. "
+            f"Accepted options: {', '.join(sorted(accepted))}."
+        )
+
+
 def load_model(name, device, options):
-    if options.keys() & {"model_path", "token"}:
-        raise ValueError("Segmentation options must use the pipeline's model and credential sources.")
+    if managed := options.keys() & {"device", "model_path", "token"}:
+        raise ValueError(f"Segmentation options managed by the pipeline: {', '.join(sorted(managed))}.")
 
     if name == "instanseg" and options:
-        from lazyslide_models.base import SegmentationOutput
-
-        class ConfiguredInstanseg(MODEL_REGISTRY["instanseg"]):
-            def __init__(self):
-                super().__init__()
-                reserved = {"self", "x", "args", "target_segmentation", "precomputed_seeds"}
-                accepted = {
-                    argument.name for argument in self.model.forward.schema.arguments
-                } - reserved
-                unknown = options.keys() - accepted
-                if unknown:
-                    raise ValueError(
-                        f"Unsupported InstanSeg inference options: {', '.join(sorted(unknown))}. "
-                        f"The loaded model accepts: {', '.join(sorted(accepted))}."
-                    )
-
-            @torch.inference_mode()
-            def segment(self, image):
-                masks = self.model(image, **options)
-                return SegmentationOutput(instance_map=masks.long().squeeze(1))
-
-        return ConfiguredInstanseg()
+        # LazySlide 0.13 only passes keyword arguments to the constructor.
+        segmenter = MODEL_REGISTRY[name]()
+        arguments = {arg.name for arg in segmenter.model.forward.schema.arguments}
+        reserved = {"self", "x", "args", "target_segmentation", "precomputed_seeds"}
+        check_options(name, options, arguments - reserved)
+        segmenter.model = InferenceOptions(segmenter.model, options)
+        return segmenter
 
     if name == "cellpose":
         from cellpose.models import CellposeModel
 
-        accepted = set(signature(CellposeModel.eval).parameters) - {
-            "self", "x", "batch_size", "kwargs"
-        }
-        if unknown := options.keys() - accepted:
-            raise ValueError(f"Unsupported Cellpose options: {', '.join(sorted(unknown))}.")
+        arguments = signature(CellposeModel.eval).parameters.keys()
+        check_options(name, options, arguments - {"self", "x", "batch_size", "kwargs"})
+        # The registry requests GPU placement and uses BF16 by default.
+        if device.type == "cpu":
+            override = torch.cuda.is_available() or torch.backends.mps.is_available()
+        else:
+            override = not torch.cuda.is_bf16_supported(including_emulation=False)
+        if override:
+            return DeviceCellpose(device, **options)
 
-        class DeviceCellpose(MODEL_REGISTRY["cellpose"]):
-            def __init__(self):
-                self.model = CellposeModel(
-                    pretrained_model="cpsam_v2",
-                    device=device,
-                    use_bfloat16=device.type == "cpu"
-                    or torch.cuda.is_bf16_supported(including_emulation=False),
-                )
-                self.eval_kwargs = options
-
-        return DeviceCellpose()
     if name == "nulite" and device.type == "cuda":
-        from huggingface_hub import hf_hub_download
-        from torch.export.passes import move_to_device_pass
+        return CudaNuLite(device, **options)
 
-        class CudaNuLite(MODEL_REGISTRY["nulite"]):
-            def __init__(self, variant="H", magnification="20x"):
-                weights = hf_hub_download(
-                    "RendeiroLab/LazySlide-models", f"NuLite/NuLite_{variant}_exported.pt2"
-                )
-                # Move device constants in the exported graph as well as its parameters.
-                self.model = move_to_device_pass(
-                    torch.export.load(weights), device
-                ).module()
-                self.magnification = magnification
-
-        return CudaNuLite(**options)
     return MODEL_REGISTRY[name](**options)
 
 
@@ -179,7 +190,7 @@ def plot_instances(image, extent, instances, class_colors=None):
 name = "${model}"
 method_options = json.loads(${groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(model_options))})
 device = torch.device("${task.accelerator ? 'cuda' : 'cpu'}")
-shape_key = "cells" if name in ("cellpose", "classpose") else "nuclei"
+shape_key = "cells" if name in CELLPOSE_MODELS else "nuclei"
 grid = read_zarr("tiles.zarr")
 tile_spec = grid.attrs["tile_spec"].get("tiles")
 shapes = {}
@@ -274,7 +285,7 @@ packages = [
     "torch",
     "wsidata",
 ]
-if name in ("cellpose", "classpose"):
+if name in CELLPOSE_MODELS:
     packages.append("cellpose")
 versions = {package: version(package) for package in packages}
 Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))
