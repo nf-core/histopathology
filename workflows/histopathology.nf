@@ -7,6 +7,7 @@ include { WSIDATA_INGEST         } from '../modules/local/wsidata/ingest/main'
 include { WSIDATA_EXTEND         } from '../modules/local/wsidata/extend/main'
 include { LAZYSLIDE_FINDTISSUES   } from '../modules/local/lazyslide/findtissues/main'
 include { LAZYSLIDE_TILETISSUES   } from '../modules/local/lazyslide/tiletissues/main'
+include { check_method_options } from './model_requirements'
 include { QC                     } from '../subworkflows/local/qc/main'
 include { SEGMENTATION           } from '../subworkflows/local/segmentation/main'
 include { CYTOFORMER_CLASSIFY    } from '../modules/local/cytoformer/classify/main'
@@ -33,10 +34,16 @@ include { methodsDescriptionText } from '../subworkflows/local/utils_nfcore_hist
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 
-def check_method_options(parameter, options, methods) {
-    def unused = (options?.keySet() ?: []) - methods
-    if (unused) {
-        error("Unselected methods in --${parameter}: ${unused.join(', ')}.")
+def select_grid(ch_grids, target) {
+    return ch_grids
+        .filter { _meta, _tiles, grid -> grid == target }
+        .map { meta, tiles, _grid -> tuple(meta, tiles) }
+}
+
+def model_tiles(ch_grids, methods) {
+    return ch_grids.flatMap { meta, tiles, grid ->
+        methods.findAll { _model, settings -> settings.grid == grid }
+            .collect { model, settings -> tuple(meta, tiles, model, settings.options) }
     }
 }
 
@@ -47,14 +54,8 @@ workflow HISTOPATHOLOGY {
     stain_normalization
     stain_reference
     tissue_segmentation_method
-    tile_px
-    tile_mpp
-    tile_overlap
-    tile_background_fraction
+    grids
     grandqc_variant
-    segmentation_model
-    segmentation_mpp
-    segmentation_options
     cytoformer_organ
     classification_options
     annotate_segmentations
@@ -64,10 +65,7 @@ workflow HISTOPATHOLOGY {
     cell_niche_resolution
     cell_features
     cell_region_domain_model
-    embedding_model
     embedding_batch_size
-    tile_embedding_options
-    slide_embedding_method
     slide_embedding_options
     tissue_domain_resolution
     export_qupath
@@ -78,10 +76,7 @@ workflow HISTOPATHOLOGY {
 
     main:
 
-    def segmentation_models = (!segmentation_model || segmentation_model == 'none')
-        ? []
-        : segmentation_model.split(',', -1).collect { model -> model.trim() }.unique()
-    check_method_options('segmentation_options', segmentation_options, segmentation_models)
+    def segmentation_models = grids.segmentation.keySet().toList()
     check_method_options('classification_options', classification_options, cytoformer_organ ? ['cytoformer'] : [])
     if (cytoformer_organ && !segmentation_models) {
         error('CytoFormer requires at least one --segmentation_model.')
@@ -126,13 +121,11 @@ workflow HISTOPATHOLOGY {
         .map { meta, mask, _method -> tuple(meta, mask) }
     def ch_slides_with_masks = WSIDATA_INGEST.out.slide.join(ch_primary_masks)
 
-    LAZYSLIDE_TILETISSUES(ch_slides_with_masks, tile_px, tile_mpp, tile_overlap, tile_background_fraction)
-    def ch_tiles = LAZYSLIDE_TILETISSUES.out.tiles.map { meta, tiles, _pixels -> [meta, tiles] }
-    QC(
-        ch_slides_with_masks,
-        ch_tiles,
-        grandqc_variant,
-    )
+    LAZYSLIDE_TILETISSUES(ch_slides_with_masks, grids.all)
+    def ch_grids = LAZYSLIDE_TILETISSUES.out.tiles
+    def ch_tiles = select_grid(ch_grids, grids.regular)
+    def ch_grandqc_tiles = select_grid(ch_grids, grids.grandqc)
+    QC(WSIDATA_INGEST.out.slide, ch_tiles, ch_grandqc_tiles, grandqc_variant)
 
     def ch_multiqc_files = LAZYSLIDE_FINDTISSUES.out.multiqc_files.mix(QC.out.multiqc_files)
     def ch_fragments = LAZYSLIDE_FINDTISSUES.out.mask
@@ -151,21 +144,11 @@ workflow HISTOPATHOLOGY {
     def ch_cells = channel.empty()
     def ch_segmentation_agreement = channel.empty()
     if (segmentation_models) {
-        def unsupported_models = segmentation_models - ['instanseg', 'cellpose', 'classpose', 'nulite', 'histoplus']
-        if (unsupported_models) {
-            error("Unsupported segmentation models: ${unsupported_models.join(', ')}.")
-        }
         SEGMENTATION(
             ch_analysis_slides,
-            ch_slides_with_masks,
-            ch_tiles,
-            tile_px,
-            tile_mpp,
-            tile_overlap,
-            tile_background_fraction,
-            segmentation_models,
-            segmentation_mpp,
-            segmentation_options ?: [:],
+            WSIDATA_INGEST.out.slide,
+            model_tiles(ch_grids, grids.segmentation),
+            segmentation_models.size(),
         )
         ch_cells = SEGMENTATION.out.cells
         ch_segmentation_agreement = SEGMENTATION.out.agreement
@@ -216,32 +199,8 @@ workflow HISTOPATHOLOGY {
         ch_multiqc_files = ch_multiqc_files.mix(SQUIDPY_NICHES.out.multiqc_files)
     }
 
-    def embedding_models = (!embedding_model || embedding_model == 'none')
-        ? []
-        : embedding_model.split(',', -1).collect { model -> model.trim() }.unique()
-    def slide_methods = (!slide_embedding_method || slide_embedding_method == 'none')
-        ? []
-        : slide_embedding_method.split(',', -1).collect { method -> method.trim() }.unique()
-    def pooling_methods = ['mean', 'median', 'max']
-    def slide_pairs = [
-        chief:     [tile_model: 'chief',               grid: [256, 1.0]],
-        madeleine: [tile_model: 'conch-madeleine',      grid: [256, 1.0]],
-        moozy:     [tile_model: 'lunit-dino-s8-moozy',  grid: [224, 0.5]],
-        prism:     [tile_model: 'virchow',              grid: [224, 0.5]],
-        titan:     [tile_model: 'titan',                grid: [512, 0.5]],
-    ]
-    def unsupported_methods = slide_methods - pooling_methods - slide_pairs.keySet()
-    if (unsupported_methods) {
-        error("Unsupported slide embedding methods: ${unsupported_methods.join(', ')}.")
-    }
-    def learned_methods = slide_methods - pooling_methods
-    def required_grids = learned_methods.collectEntries { method ->
-        def pair = slide_pairs[method]
-        [(pair.tile_model): pair.grid]
-    }
-    embedding_models = (embedding_models + required_grids.keySet()).unique()
-    check_method_options('tile_embedding_options', tile_embedding_options, embedding_models)
-    check_method_options('slide_embedding_options', slide_embedding_options, slide_methods)
+    def embedding_models = grids.tile_encoders.keySet().toList()
+    def slide_methods = grids.slide_encoders.keySet().toList()
     if (slide_methods && !embedding_models) {
         error('Slide pooling requires --embedding_model or a learned --slide_embedding_method.')
     }
@@ -261,16 +220,8 @@ workflow HISTOPATHOLOGY {
         }
         TILE_EMBEDDINGS(
             ch_analysis_slides,
-            ch_slides_with_masks,
-            ch_tiles,
-            tile_px,
-            tile_mpp,
-            tile_overlap,
-            tile_background_fraction,
-            embedding_models,
+            model_tiles(ch_grids, grids.tile_encoders),
             embedding_batch_size,
-            required_grids,
-            tile_embedding_options ?: [:],
         )
         ch_embeddings = TILE_EMBEDDINGS.out.embeddings.map { meta, store, _model -> [meta, store] }
         ch_fragments = ch_fragments.mix(ch_embeddings)
@@ -287,7 +238,7 @@ workflow HISTOPATHOLOGY {
             def ch_slide_inputs = TILE_EMBEDDINGS.out.embeddings
                 .combine(ch_analysis_slides, by: 0)
                 .flatMap { meta, store, model, slide ->
-                    slide_methods.findAll { method -> method in pooling_methods || slide_pairs[method].tile_model == model }
+                    slide_methods.findAll { method -> grids.slide_encoders[method] == null || grids.slide_encoders[method] == model }
                         .collect { method -> tuple(meta, store, slide, model, method) }
                 }
                 .multiMap { meta, store, slide, model, method ->

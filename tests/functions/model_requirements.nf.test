@@ -1,0 +1,148 @@
+nextflow_function {
+    name "Plan model-specific tile grids"
+    script "../../workflows/model_requirements.nf"
+    function "plan_tile_grids"
+    tag "pipeline"
+
+    def registry = new File("assets/model_requirements.json").absolutePath
+    def defaults = [
+        tile_px: 256, tile_mpp: 0.5, tile_overlap: 0, tile_background_fraction: 0.3,
+        grandqc_variant: '7x', segmentation_model: 'none', embedding_model: 'none', slide_embedding_method: 'none',
+    ]
+
+    test("Resolve model defaults and pair learned slide encoders once") {
+        when {
+            function {
+                """
+                input[0] = new groovy.json.JsonSlurper().parseText(file('${registry}').text)
+                input[1] = ${defaults.inspect()} + [
+                    embedding_model: 'h-optimus-0,quiltnet-b32,resnet50,uni,conceptclip,musk,conch_v1.5,titan',
+                    slide_embedding_method: 'mean,titan,moozy,chief,madeleine,prism',
+                ]
+                """
+            }
+        }
+
+        then {
+            assert function.success
+            def plan = function.result
+            assert plan.tile_encoders.size() == 12
+            assert plan.tile_encoders.uni.grid == plan.regular
+            assert plan.tile_encoders.titan.grid.tile_px == 512
+            assert plan.slide_encoders == [mean: null, titan: 'titan', moozy: 'lunit-dino-s8-moozy', chief: 'chief', madeleine: 'conch-madeleine', prism: 'virchow']
+            ['h-optimus-0', 'quiltnet-b32', 'resnet50', 'lunit-dino-s8-moozy', 'virchow'].each { model ->
+                assert plan.tile_encoders[model].grid == [tile_px: 224, mpp: 0.5, overlap: 0, background_fraction: 0.3]
+            }
+            assert plan.tile_encoders.chief.grid.mpp == 1
+            assert plan.tile_encoders.chief.grid == plan.tile_encoders['conch-madeleine'].grid
+            def sizes = plan.all.collect { [it.tile_px, it.mpp] }
+            sizes.sort { a, b -> a[0] <=> b[0] ?: a[1] <=> b[1] }
+            assert sizes == [[224, 0.5], [256, 0.5], [256, 1], [384, 0.5], [448, 0.5], [512, 0.5], [512, 1.5]]
+        }
+    }
+
+    test("Share across stages and keep tiling overrides out of inference options") {
+        when {
+            function {
+                """
+                input[0] = new groovy.json.JsonSlurper().parseText(file('${registry}').text)
+                input[1] = ${defaults.inspect()} + [
+                    segmentation_model: 'instanseg,cellpose,classpose,nulite',
+                    segmentation_mpp: 0.75,
+                    segmentation_options: [instanseg: [grid: [mpp: 0.25], seed_threshold: 0.45]],
+                    embedding_model: 'resnet50,uni,uni2,titan',
+                    tile_embedding_options: [
+                        resnet50: [grid: [tile_px: 512, mpp: 0.250, overlap: 0.125], batch_size: 8],
+                        uni: [grid: [background_fraction: 0]],
+                        uni2: [grid: [overlap: 0.125]],
+                    ],
+                ]
+                """
+            }
+        }
+
+        then {
+            assert function.success
+            def plan = function.result
+            assert plan.finest_mpp == 0.25
+            assert plan.tile_encoders.resnet50.grid == plan.segmentation.instanseg.grid
+            assert plan.tile_encoders.resnet50.options == [batch_size: 8]
+            assert plan.segmentation.instanseg.options == [seed_threshold: 0.45]
+            assert plan.segmentation.cellpose.grid == [tile_px: 256, mpp: 0.75, overlap: 0.125, background_fraction: 0.3]
+            assert plan.segmentation.classpose.grid == plan.segmentation.nulite.grid
+            assert plan.tile_encoders.uni.grid.background_fraction == 0
+            assert plan.tile_encoders.uni2.grid.overlap == 0.125
+            assert plan.tile_encoders.titan.grid.tile_px == 448
+            assert plan.all.size() == 7
+        }
+    }
+
+    test("Only reuse the GrandQC grid when the tissue filter also matches") {
+        when {
+            function {
+                """
+                input[0] = new groovy.json.JsonSlurper().parseText(file('${registry}').text)
+                input[1] = ${defaults.inspect()} + [
+                    tile_px: 512, tile_mpp: 1.0, tile_overlap: 0.5, tile_background_fraction: 1,
+                    grandqc_variant: '10x', embedding_model: 'uni',
+                    tile_embedding_options: [uni: [grid: [tile_px: 512, mpp: 1, overlap: 0.5, background_fraction: 0.3]]],
+                ]
+                """
+            }
+        }
+
+        then {
+            assert function.success
+            def plan = function.result
+            assert plan.grandqc == plan.regular
+            assert plan.all == [plan.regular, plan.tile_encoders.uni.grid]
+        }
+    }
+
+    test("Keep native resolution distinct from an explicit MPP") {
+        when {
+            function {
+                """
+                input[0] = new groovy.json.JsonSlurper().parseText(file('${registry}').text)
+                input[1] = ${defaults.inspect()} + [tile_mpp: null, embedding_model: 'uni']
+                """
+            }
+        }
+
+        then {
+            assert function.success
+            def plan = function.result
+            assert plan.regular.mpp == null
+            assert plan.finest_mpp == 0.5
+            assert plan.all == [plan.regular, plan.grandqc, plan.tile_encoders.uni.grid]
+        }
+    }
+
+    [
+        [
+            settings: [slide_embedding_method: 'titan', tile_embedding_options: [titan: [grid: [tile_px: 448]]]],
+            message: 'conflicts with the selected slide encoder',
+        ],
+        [settings: [tile_overlap: 1], message: 'Invalid tile grid'],
+        [settings: [embedding_model: 'uni', tile_embedding_options: [uni: [grid: [tile_size: 512]]]], message: 'Invalid grid settings'],
+        [settings: [segmentation_options: [instanseg: [:]]], message: 'Unselected methods in --segmentation_options: instanseg'],
+        [settings: [tile_embedding_options: [uni: [:]]], message: 'Unselected methods in --tile_embedding_options: uni'],
+        [settings: [slide_embedding_options: [mean: [:]]], message: 'Unselected methods in --slide_embedding_options: mean'],
+    ].each { scenario ->
+        test("Reject incompatible options - ${scenario.message}") {
+            when {
+                function {
+                    """
+                    input[0] = new groovy.json.JsonSlurper().parseText(file('${registry}').text)
+                    input[1] = ${defaults.inspect()} + ${scenario.settings.inspect()}
+                    """
+                }
+            }
+
+            then {
+                assert function.failed
+                assert (function.stdout + function.stderr).any { line -> line.contains(scenario.message) }
+            }
+        }
+    }
+}

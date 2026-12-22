@@ -44,6 +44,13 @@ repos:
         args: ["-output", "json"]
   - repo: local
     hooks:
+      - id: validate-model-requirements
+        name: Validate model tiling requirements
+        language: python
+        additional_dependencies: [check-jsonschema==0.40.0]
+        entry: check-jsonschema --schemafile assets/schema_model_requirements.json assets/model_requirements.json
+        files: ^assets/(schema_)?model_requirements\.json$
+        pass_filenames: false
       - id: block-pipeline-outdir
         name: Prevent committing output from pipeline test runs to the pipeline code itself
         entry: ./.hooks/block_pipeline_outdir.sh

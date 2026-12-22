@@ -9,6 +9,12 @@ Initial release of nf-core/histopathology, created with the [nf-core](https://nf
 
 ### `Added`
 
+- [#7](https://github.com/nf-core/histopathology/issues/7) Resolve tile grids from a bundled model registry, share matching grids across stages, and record each grid in the slide metadata. Segmentation and tile embedding options now accept per-model grid overrides.
+
+### `Changed`
+
+- H-optimus, QuiltNet and ResNet50 use 224 px tiles by default. Set `grid.tile_px` to 256 for these encoders to recover the previous field of view.
+
 ### `Fixed`
 
 ### `Dependencies`

@@ -7,15 +7,13 @@ nextflow_workflow {
     tag "subworkflows_local"
     tag "subworkflows/segmentation"
     tag "lazyslide/cells"
-    tag "lazyslide/tiletissues"
     tag "spatialdata/segmentationagreement"
 
-    ["reuse", "retile", "shared", "mixed"].each { mode ->
-        test("Segmentation grid selection - ${mode}") {
+    ["single", "mixed"].each { mode ->
+        test("Segment each slide with the supplied model grids - ${mode}") {
             options "-stub-run"
-            def models = [shared: ['cellpose', 'classpose', 'nulite'], mixed: ['cellpose', 'histoplus', 'instanseg', 'nulite']].get(mode, ['instanseg'])
-            def samples = mode == 'mixed' ? ['sample', 'sample-2'] : ['sample']
-            def target_mpp = mode == 'reuse' ? 0.9091 : 0.5
+            def models = mode == 'single' ? ['instanseg'] : ['cellpose', 'histoplus', 'instanseg', 'nulite']
+            def samples = mode == 'single' ? ['sample'] : ['sample', 'sample-2']
 
             when {
                 workflow {
@@ -24,21 +22,18 @@ nextflow_workflow {
                     def slides = ${samples.inspect()}.collect { id ->
                         def normalized = java.nio.file.Files.createDirectory(inputs.resolve(id + '.normalized.zarr'))
                         def slide = java.nio.file.Files.createDirectory(inputs.resolve(id + '.zarr'))
-                        def mask = java.nio.file.Files.createDirectory(inputs.resolve(id + '.tissue.zarr'))
-                        def tiles = java.nio.file.Files.createDirectory(inputs.resolve(id + '.tiles.zarr'))
-                        [[id: id], normalized, slide, mask, tiles]
+                        [[id: id], normalized, slide]
                     }
-                    input[0] = channel.fromList(slides).map { meta, normalized, slide, mask, tiles -> [meta, normalized] }
-                    input[1] = channel.fromList(slides).map { meta, normalized, slide, mask, tiles -> [meta, slide, mask] }
-                    input[2] = channel.fromList(slides).map { meta, normalized, slide, mask, tiles -> [meta, tiles] }
-                    input[3] = ${mode in ['retile', 'mixed'] ? 256 : 512}
-                    input[4] = ${target_mpp}
-                    input[5] = 0.125
-                    input[6] = 0.3
-                    def selected_models = ${models.inspect()}
-                    input[7] = selected_models
-                    input[8] = ${target_mpp}
-                    input[9] = [:]
+                    input[0] = channel.fromList(slides).map { meta, normalized, _slide -> [meta, normalized] }
+                    input[1] = channel.fromList(slides).map { meta, _normalized, slide -> [meta, slide] }
+                    def models = ${models.inspect()}
+                    input[2] = channel.fromList(slides).flatMap { meta, _normalized, _slide ->
+                        models.collect { model ->
+                            def tiles = java.nio.file.Files.createDirectory(inputs.resolve(meta.id + '.' + model + '.tiles.zarr'))
+                            [meta, tiles, model, [:]]
+                        }
+                    }
+                    input[3] = models.size()
                     """
                 }
             }
@@ -46,13 +41,8 @@ nextflow_workflow {
             then {
                 assert workflow.success
                 def tasks = workflow.trace.tasks().collect { it.name.tokenize(':').last().tokenize(' ').first() }.sort()
-                def expected = [
-                    reuse: ['LAZYSLIDE_CELLS'],
-                    retile: ['LAZYSLIDE_CELLS', 'SEGMENTATION_TILETISSUES'],
-                    shared: ['LAZYSLIDE_CELLS'] * 3 + ['SEGMENTATION_TILETISSUES', 'SPATIALDATA_SEGMENTATIONAGREEMENT'],
-                    mixed: ['LAZYSLIDE_CELLS'] * 8 + ['SEGMENTATION_TILETISSUES'] * 4 + ['SPATIALDATA_SEGMENTATIONAGREEMENT'] * 2,
-                ]
-                assert tasks == expected[mode]
+                assert tasks.count('LAZYSLIDE_CELLS') == samples.size() * models.size()
+                assert tasks.count('SPATIALDATA_SEGMENTATIONAGREEMENT') == (models.size() > 1 ? samples.size() : 0)
                 def results = workflow.out.cells.collect { meta, store ->
                     [meta.id, path(store).fileName.toString()]
                 }
@@ -74,9 +64,7 @@ nextflow_workflow {
                     typed_models.collect { model -> id + '.' + model + '.cell_types_mqc.json' }
                 }
                 assert previews == expected_previews.sort()
-                if (mode in ['reuse', 'retile']) {
-                    assert snapshot(results).match()
-                }
+                assert snapshot(results).match()
             }
         }
     }

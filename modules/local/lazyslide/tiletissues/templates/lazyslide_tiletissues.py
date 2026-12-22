@@ -17,6 +17,12 @@ from zarr.storage import FsspecStore
 slide = open_wsi(read_zarr("source.zarr"), image_key="wsi")
 mask = read_zarr("tissue.zarr")
 resolution = "${resolution}"
+tile_grid = {
+    "tile_px": int("${pixels}"),
+    "mpp": float(resolution) if resolution else None,
+    "overlap": float("${tile_overlap}"),
+    "background_fraction": float("${background}"),
+}
 if mask.attrs["tissue_detection"]["has_tissue"]:
     label = mask.labels["wsi_tissue"]
     if isinstance(label, DataTree):
@@ -28,13 +34,7 @@ if mask.attrs["tissue_detection"]["has_tissue"]:
     contours = transform(contours, to_coordinate_system="global")
     if len(contours):
         add_tissues(slide, "tissues", contours.geometry.explode(ignore_index=True))
-        pp.tile_tissues(
-            slide,
-            int("${pixels}"),
-            mpp=float(resolution) if resolution else None,
-            overlap=float("${tile_overlap}"),
-            background_fraction=float("${background}"),
-        )
+        pp.tile_tissues(slide, **tile_grid)
 
 shapes = {}
 if "tiles" in slide.shapes:
@@ -45,7 +45,7 @@ if "tiles" in slide.shapes:
     if len(tiles):
         shapes["tiles"] = tiles
         shapes["tissues"] = slide.shapes["tissues"]
-attrs = {"tile_spec": slide.attrs["tile_spec"] if shapes else {}}
+attrs = {"tile_grid": tile_grid, "tile_spec": slide.attrs["tile_spec"] if shapes else {}}
 spatial_data = SpatialData(shapes=shapes, attrs=attrs)
 output_path = Path("${prefix}.tiles.zarr")
 zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})

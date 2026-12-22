@@ -15,9 +15,11 @@
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 
-include { HISTOPATHOLOGY  } from './workflows/histopathology'
+include { plan_tile_grids         } from './workflows/model_requirements'
+include { HISTOPATHOLOGY          } from './workflows/histopathology'
 include { PIPELINE_INITIALISATION } from './subworkflows/local/utils_nfcore_histopathology_pipeline'
 include { PIPELINE_COMPLETION     } from './subworkflows/local/utils_nfcore_histopathology_pipeline'
+include { readSamplesheet         } from './subworkflows/local/utils_nfcore_histopathology_pipeline'
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     NAMED WORKFLOWS FOR PIPELINE
@@ -31,6 +33,7 @@ workflow NFCORE_HISTOPATHOLOGY {
 
     take:
     samplesheet // channel: samplesheet read in from --input
+    grids       // value: resolved tile grids and per-model inference options
 
     main:
 
@@ -42,14 +45,8 @@ workflow NFCORE_HISTOPATHOLOGY {
         params.stain_normalization,
         params.stain_reference?.toString(),
         params.tissue_segmentation_method,
-        params.tile_px,
-        params.tile_mpp == null ? '' : params.tile_mpp,
-        params.tile_overlap,
-        params.tile_background_fraction,
+        grids,
         params.grandqc_variant,
-        params.segmentation_model,
-        params.segmentation_mpp,
-        params.segmentation_options,
         params.cytoformer_organ?.toString(),
         params.classification_options,
         params.annotate_segmentations,
@@ -59,10 +56,7 @@ workflow NFCORE_HISTOPATHOLOGY {
         params.cell_niche_resolution,
         params.cell_features,
         params.cell_region_domain_model?.toString(),
-        params.embedding_model,
         params.embedding_batch_size,
-        params.tile_embedding_options,
-        params.slide_embedding_method,
         params.slide_embedding_options,
         params.tissue_domain_resolution,
         params.export_qupath,
@@ -109,20 +103,21 @@ workflow {
         params.monochrome_logs,
         args,
         params.outdir,
-        params.input,
         params.help,
         params.help_full,
         params.show_hidden,
-        params.stain_reference?.toString(),
-        params.segmentation_model,
-        params.segmentation_mpp,
     )
+
+    def requirements = file("${projectDir}/assets/model_requirements.json", checkIfExists: true)
+    def grids = plan_tile_grids(new groovy.json.JsonSlurper().parseText(requirements.text), params)
+    def slides = readSamplesheet(params.input, params.stain_reference?.toString(), grids.finest_mpp)
 
     //
     // WORKFLOW: Run main workflow
     //
     NFCORE_HISTOPATHOLOGY (
-        PIPELINE_INITIALISATION.out.samplesheet
+        channel.fromList(slides),
+        grids,
     )
     //
     // SUBWORKFLOW: Run completion tasks
@@ -135,6 +130,16 @@ workflow {
         params.monochrome_logs,
         NFCORE_HISTOPATHOLOGY.out.multiqc_report
     )
+
+    publish:
+    tiles = NFCORE_HISTOPATHOLOGY.out.tiles
+}
+
+output {
+    tiles {
+        path '01_preprocessing/tiles'
+        enabled params.save_intermediates.toString().toBoolean()
+    }
 }
 
 /*

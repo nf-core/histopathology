@@ -42,10 +42,7 @@ nextflow_process {
                 process {
                     """
                     input[0] = WSIDATA_INGEST.out.slide.join(LAZYSLIDE_FINDTISSUES.out.mask.map { meta, mask, _method -> [meta, mask] })
-                    input[1] = 256
-                    input[2] = 0.5
-                    input[3] = 0
-                    input[4] = 0.3
+                    input[1] = [[tile_px: 256, mpp: 0.5, overlap: 0, background_fraction: 0.3]]
                     """
                 }
             }
@@ -54,7 +51,7 @@ nextflow_process {
         when {
             process {
                 """
-                def tiles = LAZYSLIDE_TILETISSUES.out.tiles.map { meta, store, _pixels -> [meta, store] }
+                def tiles = LAZYSLIDE_TILETISSUES.out.tiles.map { meta, store, _grid -> [meta, store] }
                 input[0] = WSIDATA_INGEST.out.slide.join(tiles)
                 input[1] = tuple('resnet50', [batch_size: 2])
                 input[2] = 8

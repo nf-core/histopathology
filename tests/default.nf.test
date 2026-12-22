@@ -10,7 +10,7 @@ nextflow_pipeline {
             params {
                 outdir = "$outputDir"
                 segmentation_options = [instanseg: [seed_threshold: 0.45]]
-                tile_embedding_options = [resnet50: [batch_size: 8]]
+                tile_embedding_options = [resnet50: [grid: [background_fraction: 0.4], batch_size: 8]]
             }
         }
 
@@ -42,7 +42,13 @@ nextflow_pipeline {
                 assert fragments["${sample}.instanseg.cells.zarr"].attributes.segmentation.instance_count > 0
                 assert fragments["${sample}.tiles.zarr"].elements.shapes.tiles == 'tiles'
                 assert fragments["${sample}.instanseg.cells.zarr"].attributes.segmentation.method_options.seed_threshold == 0.45
-                assert fragments["${sample}.resnet50.embeddings.zarr"].attributes.tile_embeddings.method_options.batch_size == 8
+                assert fragments["${sample}.tiles.zarr"].attributes.tile_grid.tile_px == 256
+                assert fragments["${sample}.instanseg.cells.zarr"].attributes.tile_grid.tile_px == 512
+                assert fragments["${sample}.grandqc.zarr"].attributes.tile_grid == [tile_px: 512, mpp: 1.5, overlap: 0.5, background_fraction: 1]
+                def encoder_attrs = fragments["${sample}.resnet50.embeddings.zarr"].attributes
+                assert encoder_attrs.tile_embeddings.method_options == [batch_size: 8]
+                assert encoder_attrs.tile_grid == [tile_px: 224, mpp: 0.5, overlap: 0, background_fraction: 0.4]
+                assert encoder_attrs.tile_spec.tiles.width == 224
                 def embeddings = fragments["${sample}.resnet50.embeddings.zarr"].elements
                 assert embeddings.shapes.tiles == 'tiles__resnet50.embeddings'
                 def tile_table = embeddings.tables.resnet50_tiles
@@ -63,6 +69,132 @@ nextflow_pipeline {
                 stable_content,
                 fragment_names
             ).match()
+        }
+    }
+
+    def gridSamplesheet = { mpp ->
+        def inputs = java.nio.file.Files.createTempDirectory('grid-routing')
+        def sheet = inputs.resolve('slides.csv')
+        sheet.text = 'sample,slide,mpp\n' + ['first', 'second'].collect { id ->
+            def slide = java.nio.file.Files.createFile(inputs.resolve(id + '.tif'))
+            "${id},${slide},${mpp}\n"
+        }.join()
+        return sheet.toString()
+    }
+
+    test("Report all invalid grid fields during parameter validation") {
+        tag "stub"
+        options "-stub-run"
+
+        when {
+            params {
+                input = gridSamplesheet(0.25)
+                outdir = "$outputDir"
+                tile_embedding_options = [resnet50: [grid: [tile_px: 2.5, mpp: 0, overlap: 1, background_fraction: -1, tile_size: 512]]]
+            }
+        }
+
+        then {
+            assert workflow.failed
+            def log = (workflow.stdout + workflow.stderr).join('\n')
+            assert log.contains('Validation of pipeline parameters failed')
+            assert ['tile_px', 'mpp', 'overlap', 'background_fraction', 'tile_size'].every { field ->
+                log.contains("--tile_embedding_options.resnet50.grid.${field}")
+            }
+        }
+    }
+
+    test("Reject all slides requiring upsampling before starting any tasks") {
+        tag "stub"
+        options "-stub-run"
+
+        when {
+            params {
+                input = gridSamplesheet(0.5)
+                outdir = "$outputDir"
+                segmentation_options = [instanseg: [grid: [mpp: 0.25]]]
+            }
+        }
+
+        then {
+            assert workflow.failed
+            def log = (workflow.stdout + workflow.stderr).join('\n')
+            assert log.contains('require slides at 0.25 µm/px or finer')
+            assert ['first', 'second'].every { id -> log.contains("${id} (0.5 µm/px)") }
+            assert workflow.trace.tasks().isEmpty()
+        }
+    }
+
+    test("Reuse a single grid for tile QC and GrandQC without saving intermediates") {
+        tag "stub"
+        options "-stub-run"
+
+        when {
+            params {
+                input = gridSamplesheet(0.25)
+                outdir = "$outputDir"
+                tile_px = 512
+                tile_mpp = 1.5
+                tile_overlap = 0.5
+                tile_background_fraction = 1
+                segmentation_model = 'none'
+                embedding_model = 'none'
+                slide_embedding_method = 'none'
+            }
+        }
+
+        then {
+            assert workflow.success
+            def tasks = workflow.trace.tasks().collect { it.name.tokenize(':').last() }
+            assert tasks.count { it.startsWith('LAZYSLIDE_TILETISSUES (') } == 2
+            assert tasks.count { it.startsWith('LAZYSLIDE_TILEQC (') } == 2
+            assert tasks.count { it.startsWith('LAZYSLIDE_GRANDQC (') } == 2
+            assert !new File("${outputDir}/01_preprocessing/tiles").exists()
+        }
+    }
+
+    test("Reuse reference and model grids for each slide without publishing extra grids") {
+        tag "stub"
+        options "-stub-run"
+
+        when {
+            params {
+                input = gridSamplesheet(0.25)
+                outdir = "$outputDir"
+                save_intermediates = true
+                tile_px = 224
+                tile_mpp = 0.5
+                segmentation_model = 'instanseg,cellpose,classpose'
+                segmentation_options = [instanseg: [grid: [mpp: 0.25]]]
+                embedding_model = 'resnet50,quiltnet-b32,musk,conceptclip,uni,titan'
+                tile_embedding_options = [uni: [grid: [tile_px: 512, mpp: 0.25, overlap: 0.125]]]
+                slide_embedding_method = 'titan,chief,mean'
+            }
+        }
+
+        then {
+            assert workflow.success
+            def tasks = workflow.trace.tasks().collect { it.name.tokenize(':').last() }
+            def grids = tasks.findAll { it.startsWith('LAZYSLIDE_TILETISSUES (') }
+            assert grids.size() == 14
+            ['first', 'second'].each { sample ->
+                def expected = [
+                    '224 px, 0.5 MPP, overlap 0, background 0.3',
+                    '512 px, 1.5 MPP, overlap 0.5, background 1',
+                    '512 px, 0.25 MPP, overlap 0.125, background 0.3',
+                    '256 px, 0.5 MPP, overlap 0.125, background 0.3',
+                    '384 px, 0.5 MPP, overlap 0, background 0.3',
+                    '512 px, 0.5 MPP, overlap 0, background 0.3',
+                    '256 px, 1 MPP, overlap 0, background 0.3',
+                ]
+                assert expected.every { grid -> grids.contains("LAZYSLIDE_TILETISSUES (${sample} (${grid}))".toString()) }
+                def published = path("${outputDir}/01_preprocessing/tiles/${sample}.tiles.zarr/zarr.json").json
+                assert published.attributes.tile_grid == [tile_px: 224, mpp: 0.5, overlap: 0, background_fraction: 0.3]
+                assert tasks.count { it.startsWith("LAZYSLIDE_FEATUREEXTRACTION (${sample} (") } == 7
+                assert tasks.count { it.startsWith("LAZYSLIDE_FEATUREAGGREGATION (${sample} (") } == 9
+                assert tasks.count { it.startsWith("LAZYSLIDE_CELLS (${sample} (") } == 3
+            }
+            assert new File("${outputDir}/01_preprocessing/tiles").list().sort() == ['first.tiles.zarr', 'second.tiles.zarr']
         }
     }
 }

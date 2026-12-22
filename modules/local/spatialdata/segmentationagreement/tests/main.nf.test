@@ -36,10 +36,7 @@ nextflow_process {
                 process {
                     """
                     input[0] = WSIDATA_INGEST.out.slide.join(LAZYSLIDE_FINDTISSUES.out.mask.map { meta, mask, _method -> [meta, mask] })
-                    input[1] = 512
-                    input[2] = 0.5
-                    input[3] = 0.125
-                    input[4] = 0.3
+                    input[1] = [[tile_px: 512, mpp: 0.5, overlap: 0.125, background_fraction: 0.3]]
                     """
                 }
             }
@@ -47,7 +44,7 @@ nextflow_process {
                 script "../../../lazyslide/cells/main.nf"
                 process {
                     """
-                    def tiles = LAZYSLIDE_TILETISSUES.out.tiles.map { meta, store, _pixels -> [meta, store] }
+                    def tiles = LAZYSLIDE_TILETISSUES.out.tiles.map { meta, store, _grid -> [meta, store] }
                     input[0] = WSIDATA_INGEST.out.slide.join(tiles).map { meta, slide, grid ->
                         [meta, slide, slide, grid]
                     }

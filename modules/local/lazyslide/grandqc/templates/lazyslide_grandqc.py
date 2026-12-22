@@ -100,6 +100,7 @@ if tile_count:
         counts = artifacts["class"].value_counts().to_dict()
 
 attrs = {
+    "tile_grid": tiles.attrs.get("tile_grid"),
     "grandqc": {
         "variant": variant,
         "tile_count": tile_count,

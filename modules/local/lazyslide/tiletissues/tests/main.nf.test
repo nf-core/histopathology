@@ -48,19 +48,17 @@ nextflow_process {
             process {
                 """
                     input[0] = WSIDATA_INGEST.out.slide.join(LAZYSLIDE_FINDTISSUES.out.mask.map { meta, mask, _method -> [meta, mask] })
-                    input[1] = 64
-                    input[2] = 0.5
-                    input[3] = 0.25
-                    input[4] = 0.3
+                    input[1] = [[tile_px: 64, mpp: 0.5, overlap: 0.25, background_fraction: 0.3]]
                 """
             }
         }
 
         then {
             assert process.success
-            def results = process.out.tiles.sort { it[0].id }.collect { meta, store, pixels ->
-                assert pixels == 64
+            def results = process.out.tiles.sort { it[0].id }.collect { meta, store, grid ->
+                assert grid == [tile_px: 64, mpp: 0.5, overlap: 0.25, background_fraction: 0.3]
                 def attrs = path(path(store).resolve('zarr.json').toString()).json.attributes
+                assert attrs.tile_grid == grid
                 def shapes = java.nio.file.Files.isDirectory(path(store).resolve('shapes/tiles'))
                 [meta.id, shapes, attrs.tile_spec.tiles?.mpp]
             }

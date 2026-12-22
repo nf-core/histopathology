@@ -7,10 +7,9 @@ nextflow_workflow {
     tag "subworkflows_local"
     tag "subworkflows/qc"
     tag "lazyslide/tileqc"
-    tag "lazyslide/tiletissues"
     tag "lazyslide/grandqc"
 
-    test("Score regular tiles and create a separate GrandQC grid") {
+    test("Score regular tiles and use the supplied GrandQC grid") {
         options "-stub-run"
 
         when {
@@ -18,12 +17,13 @@ nextflow_workflow {
                 """
                 def inputs = java.nio.file.Files.createTempDirectory('slide-qc')
                 def slide = java.nio.file.Files.createDirectory(inputs.resolve('sample.zarr'))
-                def mask = java.nio.file.Files.createDirectory(inputs.resolve('sample.tissue.zarr'))
+                def grandqc = java.nio.file.Files.createDirectory(inputs.resolve('grandqc.tiles.zarr'))
                 def tiles = java.nio.file.Files.createDirectory(inputs.resolve('sample.tiles.zarr'))
                 def meta = [id: 'sample']
-                input[0] = channel.of([meta, slide, mask])
+                input[0] = channel.of([meta, slide])
                 input[1] = channel.of([meta, tiles])
-                input[2] = '7x'
+                input[2] = channel.of([meta, grandqc])
+                input[3] = '7x'
                 """
             }
         }
@@ -38,7 +38,6 @@ nextflow_workflow {
             ]
             def tasks = workflow.trace.tasks().countBy { it.name.tokenize(':').last().tokenize(' ').first() }
             assert tasks == [
-                GRANDQC_TILETISSUES: 1,
                 LAZYSLIDE_GRANDQC: 1,
                 LAZYSLIDE_TILEQC: 1,
                 LAZYSLIDE_TILEQC_FOCUSLITENN: 1,

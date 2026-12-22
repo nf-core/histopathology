@@ -7,24 +7,23 @@ keywords:
   - whole-slide imaging
 components:
   - lazyslide/tileqc
-  - lazyslide/tiletissues
   - lazyslide/grandqc
 input:
-  - ch_slides_with_masks:
+  - ch_slides:
       type: file
-      description: |
-        Ingested WSIData stores and their aligned tissue masks.
-        Structure: [ val(meta), path(slide), path(tissue_mask) ]
+      description: Ingested slides in tuples of metadata and slide paths.
       pattern: "*.zarr"
   - ch_tiles:
       type: file
-      description: |
-        Tile grids for tile-level quality control.
-        Structure: [ val(meta), path(tiles) ]
+      description: Reference grids in tuples of metadata and store paths.
+      pattern: "*.tiles.zarr"
+  - ch_grandqc_tiles:
+      type: file
+      description: Grids matching the GrandQC variant in tuples of metadata and store paths.
       pattern: "*.tiles.zarr"
   - grandqc_variant:
       type: string
-      description: Model variant. Omit to infer the variant from an official checkpoint filename.
+      description: GrandQC magnification variant (5x, 7x or 10x).
 output:
   - tile_qc:
       type: file

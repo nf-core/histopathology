@@ -7,7 +7,6 @@ keywords:
   - cell segmentation
 components:
   - lazyslide/cells
-  - lazyslide/tiletissues
   - spatialdata/segmentationagreement
 input:
   - ch_slides:
@@ -16,39 +15,19 @@ input:
         Ingested or stain-normalized WSIData stores.
         Structure: [ val(meta), path(slide) ]
       pattern: "*.zarr"
-  - ch_slides_with_masks:
+  - ch_originals:
       type: file
-      description: |
-        Original ingested slides for previews, with aligned tissue masks for building segmentation grids.
-        Structure: [ val(meta), path(original), path(tissue_mask) ]
+      description: Original ingested slides for previews in tuples of metadata and slide paths.
       pattern: "*.zarr"
   - ch_tiles:
       type: file
       description: |
-        Regular tile grids. Reused when the grid matches the model settings.
-        Structure: [ val(meta), path(tiles) ]
+        One matching grid per slide and model, with inference options.
+        Structure: [ val(meta), path(tiles), val(model), val(options) ]
       pattern: "*.tiles.zarr"
-  - tile_px:
+  - model_count:
       type: integer
-      description: Regular tile width in pixels.
-  - tile_mpp:
-      type: float
-      description: Regular tile resolution in microns per pixel.
-  - tile_overlap:
-      type: float
-      description: Regular tile overlap fraction.
-  - background_fraction:
-      type: float
-      description: Maximum fraction of a tile that may fall outside tissue.
-  - models:
-      type: list
-      description: Selected segmentation model names.
-  - segmentation_mpp:
-      type: float
-      description: Segmentation tile resolution in microns per pixel.
-  - model_options:
-      type: map
-      description: Inference keyword arguments keyed by segmentation model.
+      description: Number of selected models to include in per-slide agreement.
 output:
   - cells:
       type: file

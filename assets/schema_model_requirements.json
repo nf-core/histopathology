@@ -1,0 +1,50 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "Histopathology model tiling requirements",
+    "type": "object",
+    "required": ["default_tile_encoder", "tile_encoders", "slide_encoders", "segmentation", "grandqc"],
+    "additionalProperties": false,
+    "properties": {
+        "default_tile_encoder": { "$ref": "#/$defs/grid", "required": ["overlap"] },
+        "tile_encoders": {
+            "type": "object",
+            "propertyNames": { "$ref": "#/$defs/model" },
+            "additionalProperties": { "$ref": "#/$defs/grid" }
+        },
+        "slide_encoders": {
+            "type": "object",
+            "propertyNames": { "$ref": "#/$defs/model" },
+            "additionalProperties": {
+                "$ref": "#/$defs/geometry",
+                "properties": { "tile_encoder": { "$ref": "#/$defs/model" } },
+                "required": ["tile_encoder", "overlap"],
+                "unevaluatedProperties": false
+            }
+        },
+        "segmentation": {
+            "type": "object",
+            "propertyNames": { "$ref": "#/$defs/model" },
+            "additionalProperties": { "$ref": "#/$defs/grid", "required": ["overlap"] }
+        },
+        "grandqc": {
+            "type": "object",
+            "required": ["5x", "7x", "10x"],
+            "propertyNames": { "enum": ["5x", "7x", "10x"] },
+            "additionalProperties": { "$ref": "#/$defs/grid", "required": ["overlap", "background_fraction"] }
+        }
+    },
+    "$defs": {
+        "model": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]*$" },
+        "geometry": {
+            "type": "object",
+            "required": ["tile_px", "mpp"],
+            "properties": {
+                "tile_px": { "type": "integer", "minimum": 1 },
+                "mpp": { "type": "number", "exclusiveMinimum": 0 },
+                "overlap": { "type": "number", "minimum": 0, "exclusiveMaximum": 1 },
+                "background_fraction": { "type": "number", "minimum": 0, "maximum": 1 }
+            }
+        },
+        "grid": { "$ref": "#/$defs/geometry", "unevaluatedProperties": false }
+    }
+}

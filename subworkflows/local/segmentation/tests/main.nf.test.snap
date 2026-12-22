@@ -1,20 +1,48 @@
 {
-    "Segmentation grid selection - retile": {
+    "Segment each slide with the supplied model grids - mixed": {
         "content": [
             [
                 [
+                    "sample-2",
+                    "sample-2.cellpose.cells.zarr"
+                ],
+                [
+                    "sample-2",
+                    "sample-2.histoplus.cells.zarr"
+                ],
+                [
+                    "sample-2",
+                    "sample-2.instanseg.cells.zarr"
+                ],
+                [
+                    "sample-2",
+                    "sample-2.nulite.cells.zarr"
+                ],
+                [
+                    "sample",
+                    "sample.cellpose.cells.zarr"
+                ],
+                [
+                    "sample",
+                    "sample.histoplus.cells.zarr"
+                ],
+                [
                     "sample",
                     "sample.instanseg.cells.zarr"
+                ],
+                [
+                    "sample",
+                    "sample.nulite.cells.zarr"
                 ]
             ]
         ],
-        "timestamp": "2026-11-23T22:47:52.510961",
+        "timestamp": "2026-12-22T17:13:29.651944",
         "meta": {
-            "nf-test": "0.9.5",
+            "nf-test": "0.9.4",
             "nextflow": "26.10.7"
         }
     },
-    "Segmentation grid selection - reuse": {
+    "Segment each slide with the supplied model grids - single": {
         "content": [
             [
                 [
@@ -23,9 +51,9 @@
                 ]
             ]
         ],
-        "timestamp": "2026-11-23T22:47:48.207032",
+        "timestamp": "2026-12-22T17:13:26.80887",
         "meta": {
-            "nf-test": "0.9.5",
+            "nf-test": "0.9.4",
             "nextflow": "26.10.7"
         }
     }

@@ -233,7 +233,9 @@ segmentation = {
 }
 if method_options:
     segmentation["method_options"] = method_options
-spatial_data = SpatialData(shapes=shapes, attrs={"segmentation": segmentation})
+spatial_data = SpatialData(
+    shapes=shapes, attrs={"segmentation": segmentation, "tile_grid": grid.attrs.get("tile_grid")}
+)
 output_path = Path("${prefix}.${model}.cells.zarr")
 zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})
 root = zarr.create_group(store=zarr_store, zarr_format=3)
