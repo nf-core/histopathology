@@ -26,7 +26,9 @@ Paths are relative to `--outdir`. Set `--save_intermediates` to publish the stor
 
 ### Per-slide WSIData
 
-The original calibrated pyramid in `10_wsidata/<sample>.zarr` is under `images["wsi"]`. The store includes results from the stages enabled for that slide, such as tissue masks, QC, nuclei, cell annotations, niches, morphology, embeddings, and tissue regions. Slide-level CSVs become tables with the CSV rows in `obs`, and slide embeddings keep their AnnData contents.
+The `slides` workflow output emits one `[meta, slide]` pair per sample. Each `slide` is a WSIData store published as `10_wsidata/<sample>.zarr`.
+
+The store contains the original calibrated pyramid under `images["wsi"]` and results from the stages enabled for that slide, such as tissue masks, QC, nuclei, cell annotations, niches, morphology, embeddings, and tissue regions. Slide-level CSVs become tables with the CSV rows in `obs`, and slide embeddings keep their AnnData contents.
 
 ```python
 from spatialdata import read_zarr

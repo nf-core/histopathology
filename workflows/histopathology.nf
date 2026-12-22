@@ -405,8 +405,7 @@ workflow HISTOPATHOLOGY {
         }
     )
     emit:
-    slides            = WSIDATA_INGEST.out.slide                                  // channel: [ val(meta), path(slide) ]
-    slide_stores      = WSIDATA_EXTEND.out.slide                                  // channel: [ val(meta), path(wsidata) ]
+    slides            = WSIDATA_EXTEND.out.slide                                  // channel: [ val(meta), path(slide) ]
     normalized_slides = ch_normalized_slides                                     // channel: [ val(meta), path(slide) ]
     tiles             = ch_tiles                                                  // channel: [ val(meta), path(tiles) ]
     tile_qc           = QC.out.tile_qc                                            // channel: [ val(meta), path(scored_tiles) ]

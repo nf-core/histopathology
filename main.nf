@@ -69,7 +69,6 @@ workflow NFCORE_HISTOPATHOLOGY {
     )
     emit:
     slides            = HISTOPATHOLOGY.out.slides            // channel: [ val(meta), path(slide) ]
-    slide_stores      = HISTOPATHOLOGY.out.slide_stores      // channel: [ val(meta), path(wsidata) ]
     normalized_slides = HISTOPATHOLOGY.out.normalized_slides // channel: [ val(meta), path(slide) ]
     tiles             = HISTOPATHOLOGY.out.tiles             // channel: [ val(meta), path(tiles) ]
     tile_qc           = HISTOPATHOLOGY.out.tile_qc           // channel: [ val(meta), path(scored_tiles) ]
