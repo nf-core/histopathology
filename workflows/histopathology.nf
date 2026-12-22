@@ -294,64 +294,49 @@ workflow HISTOPATHOLOGY {
         ch_multiqc_files = ch_multiqc_files.mix(SPATIALDATA_CELLFEATURES.out.multiqc_files)
     }
 
-    def segmentation_count = segmentation_models.size()
-    def annotation_count = cytoformer_organ ? cytoformer_models.size() : 0
-    def classified_source_count = segmentation_count + annotation_count
-    def embedding_count = embedding_models.size()
-    def feature_count = cell_features || cell_region_domain_model ? classified_source_count : 0
-    def niche_count = cell_niche_radius_um != null ? native_cell_typing_models.size() + annotation_count : 0
-    def pooled_count = slide_methods.intersect(pooling_methods).size() * embedding_count + learned_methods.size()
-    def slide_products = [
-        [ 'original',               1,                                                  WSIDATA_INGEST.out.slide ],
-        [ 'normalized',             stain_reference ? 1 : 0,                             ch_normalized_slides ],
-        [ 'tissue',                 tissue_methods.size(),                              LAZYSLIDE_FINDTISSUES.out.mask ],
-        [ 'tiles',                  1,                                                  ch_tiles ],
-        [ 'tile_qc',                3,                                                  QC.out.tile_qc ],
-        [ 'slide_qc',               1,                                                  QC.out.slide_qc ],
-        [ 'cells',                  segmentation_count,                                 ch_cells ],
-        [ 'segmentation_agreement', segmentation_count > 1 ? 1 : 0,                     ch_segmentation_agreement ],
-        [ 'cell_types',             annotation_count,                                   ch_cell_types ],
-        [ 'cell_type_composition',  classified_source_count,                            SPATIALDATA_CELLTYPECOMPOSITION.out.composition ],
-        [ 'cell_neighborhoods',     cell_neighborhood_radius_um != null ? classified_source_count : 0, ch_cell_neighborhoods ],
-        [ 'cell_niches',            niche_count,                                        ch_cell_niches ],
-        [ 'cell_features',          feature_count,                                      ch_cell_features ],
-        [ 'region_composition',     cell_region_domain_model ? feature_count : 0,        ch_region_composition ],
-        [ 'tile_embeddings',        embedding_count,                                    ch_embeddings ],
-        [ 'slide_embeddings',       pooled_count,                                       ch_slide_embeddings ],
-        [ 'domains',                tissue_domain_resolution != null ? embedding_count : 0, ch_tissue_domains ],
-        [ 'regions',                cell_region_domain_model ? 1 : 0,                   ch_tissue_regions ],
-    ]
-    def product_count = slide_products.sum { product -> product[1] }
-    def ch_slide_products = slide_products.inject(channel.empty()) { mixed, product ->
-        def kind = product[0]
-        mixed.mix(product[2].map { row -> [row[0], kind, row[1]] })
+    def ch_slide_products = [
+        normalized:              ch_normalized_slides,
+        tissue:                  LAZYSLIDE_FINDTISSUES.out.mask,
+        tiles:                   ch_tiles,
+        tile_qc:                 QC.out.tile_qc,
+        slide_qc:                QC.out.slide_qc,
+        cells:                   ch_cells,
+        segmentation_agreement:  ch_segmentation_agreement,
+        cell_types:              ch_cell_types,
+        cell_type_composition:   SPATIALDATA_CELLTYPECOMPOSITION.out.composition,
+        cell_neighborhoods:      ch_cell_neighborhoods,
+        cell_niches:             ch_cell_niches,
+        cell_features:           ch_cell_features,
+        region_composition:      ch_region_composition,
+        tile_embeddings:         ch_embeddings,
+        slide_embeddings:        ch_slide_embeddings,
+        domains:                 ch_tissue_domains,
+        regions:                 ch_tissue_regions,
+    ].inject(channel.empty()) { mixed, kind, ch ->
+        mixed.mix(ch.map { row -> [row[0], [kind: kind, file: row[1]]] })
     }
-    // Release a slide when its enabled stages finish. Keep partial groups for optional outputs.
-    def ch_extend_inputs = ch_slide_products
-        .map { meta, kind, product -> [groupKey(meta, product_count), kind, product] }
-        .groupTuple(remainder: true)
-        .map { key, kinds, products ->
-            def meta = key.getGroupTarget()
-            def original = kinds.indexOf('original')
-            if (original == -1 || kinds.count('original') != 1) {
-                error("Expected one original slide for ${meta.id}.")
-            }
-            def order = kinds.indices.findAll { i -> i != original }.sort { i -> "${kinds[i]}:${products[i].name}" }
-            [meta, products[original], order.collect { i -> kinds[i] }, order.collect { i -> products[i] }]
+
+    // Wait for all product channels to close so each slide can have different optional outputs.
+    def ch_slides_with_products = WSIDATA_INGEST.out.slide
+        .join(ch_slide_products.groupTuple(), failOnDuplicate: true, failOnMismatch: true)
+        .map { meta, slide, products ->
+            [meta, slide, products.sort { product -> "${product.kind}:${product.file.name}" }]
         }
+    def ch_extend_inputs = ch_slides_with_products.map { meta, slide, products ->
+        [meta, slide, products*.kind, products*.file]
+    }
     WSIDATA_EXTEND(ch_extend_inputs)
 
     def ch_qupath_project = channel.empty()
     if (export_qupath) {
-        def qupath_kinds = ['original', 'normalized', 'tissue', 'tiles', 'tile_qc', 'slide_qc',
+        def qupath_kinds = ['normalized', 'tissue', 'tiles', 'tile_qc', 'slide_qc',
                             'cells', 'cell_types', 'cell_niches', 'cell_features', 'domains', 'regions']
-        def ch_export_stores = ch_slide_products
-            .filter { _meta, kind, _product -> kind in qupath_kinds }
-            .groupTuple()
-            .map { meta, kinds, stores ->
-                def order = kinds.indices.toList().sort { i -> "${kinds[i]}:${stores[i].name}" }
-                [meta, order.collect { i -> kinds[i] }, order.collect { i -> stores[i] }]
-            }
+        def ch_export_stores = ch_slides_with_products.map { meta, slide, products ->
+            def layers = products.findAll { product -> product.kind in qupath_kinds }
+            layers.add([kind: 'original', file: slide])
+            layers.sort { product -> "${product.kind}:${product.file.name}" }
+            [meta, layers*.kind, layers*.file]
+        }
         SPATIALDATA_QUPATHEXPORT(ch_export_stores)
         def ch_qupath_slides = SPATIALDATA_QUPATHEXPORT.out.slide
             .map { _meta, slide -> slide }
