@@ -16,7 +16,7 @@ process WSIDATA_EXTEND {
     }
 
     input:
-    tuple val(meta), path(slide, stageAs: 'original.zarr'), val(kinds), path(products, stageAs: 'products/*', arity: '0..*')
+    tuple val(meta), path(slide, stageAs: 'base/original.zarr'), path(fragments, stageAs: 'fragments/*', arity: '0..*')
 
     output:
     tuple val(meta), path("${prefix}.zarr"), emit: slide
@@ -27,12 +27,6 @@ process WSIDATA_EXTEND {
     if (!(prefix ==~ /[A-Za-z0-9_][A-Za-z0-9_.-]*/)) {
         error("Unsafe output prefix: ${prefix}")
     }
-    if (kinds.size() != products.size()) {
-        error("Expected one product type per input for ${meta.id}.")
-    }
-    source_spec = groovy.json.JsonOutput.toJson(
-        kinds.indices.collect { index -> [kind: kinds[index], path: products[index].toString()] }
-    )
     template('wsidata_extend.py')
 
     stub:

@@ -48,7 +48,7 @@ def reserve_name(used, name, source):
     used.add(name.casefold())
 
 
-def extend_spatial_store(output, source, namespace, kind, used, tile_specs):
+def extend_spatial_store(output, source, namespace, used, tile_specs):
     incoming = zarr.open_group(source, mode="r", use_consolidated=False)
     if incoming.metadata.zarr_format != 3:
         raise ValueError(f"Expected a SpatialData Zarr v3 store at {source}.")
@@ -58,8 +58,10 @@ def extend_spatial_store(output, source, namespace, kind, used, tile_specs):
         for group in ELEMENTS
         if group in incoming
     }
+    # Embeddings and QC can carry their own copies of the tile grid.
+    is_primary_grid = source.name.endswith(".tiles.zarr")
     names = {
-        name: name if kind == "tiles" else f"{name}__{namespace}"
+        name: name if is_primary_grid else f"{name}__{namespace}"
         for elements in parts.values()
         for name in elements
     }
@@ -89,7 +91,7 @@ def extend_spatial_store(output, source, namespace, kind, used, tile_specs):
     }
 
 
-def extend_slide(original, destination, sample, sources):
+def extend_slide(original, destination, sample, fragments):
     copytree(original, destination)
     output = zarr.open_group(destination, mode="r+", use_consolidated=False)
     if output.metadata.zarr_format != 3 or "images/wsi" not in output:
@@ -105,17 +107,10 @@ def extend_slide(original, destination, sample, sources):
     }
     tile_specs = output.attrs.get("tile_spec", {}).copy()
     provenance = {}
-    for entry in sources:
-        source = Path(entry["path"])
-        kind = entry["kind"]
+    for source in sorted(fragments):
         namespace = source.stem.removeprefix(f"{sample}.")
-        if source.name in provenance:
-            raise ValueError(f"Multiple products named {source.name!r} for {sample}.")
-
         if source.suffix == ".zarr":
-            details = extend_spatial_store(
-                output, source, namespace, kind, used, tile_specs
-            )
+            details = extend_spatial_store(output, source, namespace, used, tile_specs)
         else:
             reserve_name(used, namespace, source)
             if source.suffix == ".h5ad":
@@ -134,7 +129,7 @@ def extend_slide(original, destination, sample, sources):
             )
             details = {"elements": {"tables": {source.name: namespace}}}
 
-        provenance[source.name] = {"kind": kind, **details}
+        provenance[source.name] = details
 
     if tile_specs:
         output.attrs["tile_spec"] = tile_specs
@@ -145,10 +140,10 @@ def extend_slide(original, destination, sample, sources):
 if __name__ == "__main__":
     ad.settings.allow_write_nullable_strings = True
     extend_slide(
-        Path("original.zarr"),
+        Path("base/original.zarr"),
         Path("${prefix}.zarr"),
         "${meta.id}",
-        json.loads(r"""${source_spec}"""),
+        Path("fragments").glob("*"),
     )
     versions = {name: version(name) for name in ("spatialdata", "anndata", "zarr")}
     Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))

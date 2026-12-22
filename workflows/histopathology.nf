@@ -117,11 +117,15 @@ workflow HISTOPATHOLOGY {
     )
 
     def ch_multiqc_files = LAZYSLIDE_FINDTISSUES.out.multiqc_files.mix(QC.out.multiqc_files)
+    def ch_fragments = LAZYSLIDE_FINDTISSUES.out.mask
+        .map { meta, mask, _method -> [meta, mask] }
+        .mix(ch_tiles, QC.out.tile_qc, QC.out.slide_qc)
 
     def ch_normalized_slides = channel.empty()
     if (stain_reference) {
         STAIN_NORMALIZATION(ch_slides_with_masks, stain_normalization, stain_reference)
         ch_normalized_slides = STAIN_NORMALIZATION.out.slides
+        ch_fragments = ch_fragments.mix(ch_normalized_slides)
         ch_multiqc_files = ch_multiqc_files.mix(STAIN_NORMALIZATION.out.multiqc_files)
     }
     def ch_analysis_slides = stain_reference ? ch_normalized_slides : WSIDATA_INGEST.out.slide
@@ -146,6 +150,7 @@ workflow HISTOPATHOLOGY {
         )
         ch_cells = SEGMENTATION.out.cells
         ch_segmentation_agreement = SEGMENTATION.out.agreement
+        ch_fragments = ch_fragments.mix(ch_cells, ch_segmentation_agreement)
         ch_multiqc_files = ch_multiqc_files.mix(SEGMENTATION.out.multiqc_files)
     }
 
@@ -156,11 +161,13 @@ workflow HISTOPATHOLOGY {
             .combine(WSIDATA_INGEST.out.slide, by: 0)
         CYTOFORMER_CLASSIFY(ch_typing_inputs, cytoformer_organ)
         ch_cell_types = CYTOFORMER_CLASSIFY.out.cell_types
+        ch_fragments = ch_fragments.mix(ch_cell_types)
         ch_multiqc_files = ch_multiqc_files.mix(CYTOFORMER_CLASSIFY.out.multiqc_files)
     }
 
     def ch_classification_sources = ch_cells.mix(ch_cell_types)
     SPATIALDATA_CELLTYPECOMPOSITION(ch_classification_sources.combine(ch_slides_with_masks, by: 0))
+    ch_fragments = ch_fragments.mix(SPATIALDATA_CELLTYPECOMPOSITION.out.composition)
     ch_multiqc_files = ch_multiqc_files.mix(SPATIALDATA_CELLTYPECOMPOSITION.out.multiqc_files)
 
     def ch_cell_neighborhoods = channel.empty()
@@ -171,6 +178,7 @@ workflow HISTOPATHOLOGY {
             cell_neighborhood_permutations,
         )
         ch_cell_neighborhoods = SQUIDPY_NEIGHBORHOODENRICHMENT.out.neighborhoods
+        ch_fragments = ch_fragments.mix(ch_cell_neighborhoods)
         ch_multiqc_files = ch_multiqc_files.mix(SQUIDPY_NEIGHBORHOODENRICHMENT.out.multiqc_files)
     }
 
@@ -185,6 +193,7 @@ workflow HISTOPATHOLOGY {
             cell_niche_resolution,
         )
         ch_cell_niches = SQUIDPY_NICHES.out.niches
+        ch_fragments = ch_fragments.mix(ch_cell_niches)
         ch_multiqc_files = ch_multiqc_files.mix(SQUIDPY_NICHES.out.multiqc_files)
     }
 
@@ -242,12 +251,14 @@ workflow HISTOPATHOLOGY {
             required_grids,
         )
         ch_embeddings = TILE_EMBEDDINGS.out.embeddings.map { meta, store, _model -> [meta, store] }
+        ch_fragments = ch_fragments.mix(ch_embeddings)
         if (tissue_domain_resolution != null) {
             LAZYSLIDE_SPATIALDOMAIN(
                 TILE_EMBEDDINGS.out.embeddings.combine(WSIDATA_INGEST.out.slide, by: 0),
                 tissue_domain_resolution,
             )
             ch_tissue_domains = LAZYSLIDE_SPATIALDOMAIN.out.domains
+            ch_fragments = ch_fragments.mix(ch_tissue_domains)
             ch_multiqc_files = ch_multiqc_files.mix(LAZYSLIDE_SPATIALDOMAIN.out.multiqc_files)
         }
         if (slide_methods) {
@@ -259,6 +270,7 @@ workflow HISTOPATHOLOGY {
                 }
             LAZYSLIDE_FEATUREAGGREGATION(ch_slide_inputs)
             ch_slide_embeddings = LAZYSLIDE_FEATUREAGGREGATION.out.embeddings
+            ch_fragments = ch_fragments.mix(ch_slide_embeddings)
         }
     }
 
@@ -269,6 +281,7 @@ workflow HISTOPATHOLOGY {
         }
         LAZYSLIDE_TISSUEREGIONS(ch_region_domains.join(ch_slides_with_masks), cell_region_domain_model)
         ch_tissue_regions = LAZYSLIDE_TISSUEREGIONS.out.regions
+        ch_fragments = ch_fragments.mix(ch_tissue_regions)
         ch_multiqc_files = ch_multiqc_files.mix(LAZYSLIDE_TISSUEREGIONS.out.multiqc_files)
     }
 
@@ -291,52 +304,37 @@ workflow HISTOPATHOLOGY {
         SPATIALDATA_CELLFEATURES(ch_feature_inputs)
         ch_cell_features = SPATIALDATA_CELLFEATURES.out.features
         ch_region_composition = SPATIALDATA_CELLFEATURES.out.composition
+        ch_fragments = ch_fragments.mix(ch_cell_features, ch_region_composition)
         ch_multiqc_files = ch_multiqc_files.mix(SPATIALDATA_CELLFEATURES.out.multiqc_files)
     }
 
-    def ch_slide_products = [
-        normalized:              ch_normalized_slides,
-        tissue:                  LAZYSLIDE_FINDTISSUES.out.mask,
-        tiles:                   ch_tiles,
-        tile_qc:                 QC.out.tile_qc,
-        slide_qc:                QC.out.slide_qc,
-        cells:                   ch_cells,
-        segmentation_agreement:  ch_segmentation_agreement,
-        cell_types:              ch_cell_types,
-        cell_type_composition:   SPATIALDATA_CELLTYPECOMPOSITION.out.composition,
-        cell_neighborhoods:      ch_cell_neighborhoods,
-        cell_niches:             ch_cell_niches,
-        cell_features:           ch_cell_features,
-        region_composition:      ch_region_composition,
-        tile_embeddings:         ch_embeddings,
-        slide_embeddings:        ch_slide_embeddings,
-        domains:                 ch_tissue_domains,
-        regions:                 ch_tissue_regions,
-    ].inject(channel.empty()) { mixed, kind, ch ->
-        mixed.mix(ch.map { row -> [row[0], [kind: kind, file: row[1]]] })
-    }
-
-    // Wait for all product channels to close so each slide can have different optional outputs.
-    def ch_slides_with_products = WSIDATA_INGEST.out.slide
-        .join(ch_slide_products.groupTuple(), failOnDuplicate: true, failOnMismatch: true)
-        .map { meta, slide, products ->
-            [meta, slide, products.sort { product -> "${product.kind}:${product.file.name}" }]
-        }
-    def ch_extend_inputs = ch_slides_with_products.map { meta, slide, products ->
-        [meta, slide, products*.kind, products*.file]
-    }
-    WSIDATA_EXTEND(ch_extend_inputs)
+    def ch_slide_fragments = ch_fragments.groupTuple(sort: { fragment -> fragment.name })
+    WSIDATA_EXTEND(
+        WSIDATA_INGEST.out.slide.join(ch_slide_fragments, failOnDuplicate: true, failOnMismatch: true)
+    )
 
     def ch_qupath_project = channel.empty()
     if (export_qupath) {
-        def qupath_kinds = ['normalized', 'tissue', 'tiles', 'tile_qc', 'slide_qc',
-                            'cells', 'cell_types', 'cell_niches', 'cell_features', 'domains', 'regions']
-        def ch_export_stores = ch_slides_with_products.map { meta, slide, products ->
-            def layers = products.findAll { product -> product.kind in qupath_kinds }
-            layers.add([kind: 'original', file: slide])
-            layers.sort { product -> "${product.kind}:${product.file.name}" }
-            [meta, layers*.kind, layers*.file]
-        }
+        def ch_export_stores = WSIDATA_INGEST.out.slide
+            .map { meta, store -> [meta, 'original', store] }
+            .mix(
+                ch_normalized_slides.map { meta, store -> [meta, 'normalized', store] },
+                LAZYSLIDE_FINDTISSUES.out.mask.map { meta, store, _method -> [meta, 'tissue', store] },
+                ch_tiles.map { meta, store -> [meta, 'tiles', store] },
+                QC.out.tile_qc.map { meta, store -> [meta, 'tile_qc', store] },
+                QC.out.slide_qc.map { meta, store -> [meta, 'slide_qc', store] },
+                ch_cells.map { meta, store -> [meta, 'cells', store] },
+                ch_cell_types.map { meta, store -> [meta, 'cell_types', store] },
+                ch_cell_niches.map { meta, store -> [meta, 'cell_niches', store] },
+                ch_cell_features.map { meta, store -> [meta, 'cell_features', store] },
+                ch_tissue_domains.map { meta, store -> [meta, 'domains', store] },
+                ch_tissue_regions.map { meta, store -> [meta, 'regions', store] },
+            )
+            .groupTuple()
+            .map { meta, kinds, stores ->
+                def order = kinds.indices.toList().sort { i -> "${kinds[i]}:${stores[i].name}" }
+                [meta, order.collect { i -> kinds[i] }, order.collect { i -> stores[i] }]
+            }
         SPATIALDATA_QUPATHEXPORT(ch_export_stores)
         def ch_qupath_slides = SPATIALDATA_QUPATHEXPORT.out.slide
             .map { _meta, slide -> slide }

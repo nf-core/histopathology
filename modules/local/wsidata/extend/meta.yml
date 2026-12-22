@@ -18,12 +18,9 @@ input:
         type: directory
         description: Original WSIData slide store containing the image pyramid and calibration.
         pattern: "*.zarr"
-    - kinds:
-        type: list
-        description: Product types in the same order as the product paths.
-    - products:
+    - fragments:
         type: file
-        description: Per-slide spatial stores, slide embeddings, and summary tables.
+        description: SpatialData stores, slide embeddings, and summary tables for this slide. The regular tile grid uses the *.tiles.zarr suffix.
         pattern: "*.{zarr,h5ad,csv}"
 output:
   slide:

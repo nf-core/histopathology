@@ -35,7 +35,9 @@ from wsidata import open_wsi
 wsi = open_wsi(read_zarr("results/10_wsidata/<sample>.zarr"), image_key="wsi")
 ```
 
-The regular grid keeps its `tiles` key. Other layers use names such as `nuclei__instanseg.cells` and `cell_niches__instanseg.cytoformer.cell_niches`. Tables refer to the renamed layers and retain their instance IDs. `attrs["pipeline_outputs"]` maps each input product to its layer names and original metadata.
+The merger reads the images, labels, points, shapes and tables present in each SpatialData fragment. The regular grid from `<sample>.tiles.zarr` keeps its `tiles` key. Other layers use names such as `nuclei__instanseg.cells` and `tiles__resnet50.embeddings`. Tables refer to the renamed layers and retain their instance IDs.
+
+Look up a fragment by filename in `attrs["pipeline_outputs"]`. Its `elements` map records the original and merged layer names. For Zarr fragments, `attributes` also preserves the original store metadata.
 
 ### QuPath project
 

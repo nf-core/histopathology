@@ -2,12 +2,14 @@
     "Keep the calibrated image and add per-slide data": {
         "content": [
             {
+                "test.extra.zarr": {
+                    "images": {
+                        "wsi": "wsi__extra"
+                    }
+                },
                 "test.heart.cell_type_composition.csv": {
-                    "kind": "cell_type_composition",
-                    "elements": {
-                        "tables": {
-                            "test.heart.cell_type_composition.csv": "heart.cell_type_composition"
-                        }
+                    "tables": {
+                        "test.heart.cell_type_composition.csv": "heart.cell_type_composition"
                     }
                 }
             }

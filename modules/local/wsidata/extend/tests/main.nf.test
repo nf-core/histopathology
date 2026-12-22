@@ -17,7 +17,10 @@ nextflow_process {
                     slide.deleteOnExit()
                     def image = new java.awt.image.BufferedImage(320, 256, java.awt.image.BufferedImage.TYPE_INT_RGB)
                     assert javax.imageio.ImageIO.write(image, 'jpeg', slide)
-                    input[0] = channel.of([[id: 'test'], file(slide), [], 0.5])
+                    input[0] = channel.of(
+                        [[id: 'test'], file(slide), [], 0.5],
+                        [[id: 'test.extra'], file(slide), [], 1.0],
+                    )
                     """
                 }
             }
@@ -28,8 +31,13 @@ nextflow_process {
                 """
                 def rows = channel.of("cell_type,count", "Cardiomyocyte,8", "Endothelium,2")
                     .collectFile(name: 'test.heart.cell_type_composition.csv', newLine: true, sort: false)
-                input[0] = WSIDATA_INGEST.out.slide.combine(rows)
-                    .map { meta, store, csv -> [meta, store, ['cell_type_composition'], [csv]] }
+                def extra = WSIDATA_INGEST.out.slide
+                    .filter { meta, store -> meta.id == 'test.extra' }
+                    .map { meta, store -> store }
+                input[0] = WSIDATA_INGEST.out.slide
+                    .filter { meta, store -> meta.id == 'test' }
+                    .combine(extra).combine(rows)
+                    .map { meta, store, extra_store, csv -> [meta, store, [extra_store, csv]] }
                 """
             }
         }
@@ -44,9 +52,11 @@ nextflow_process {
             def attributes = path(root.resolve('zarr.json').toString()).json.attributes
             assert attributes.ingestion.mpp == 0.5
             assert path(root.resolve('images/wsi/s0/zarr.json').toString()).json.shape == [3, 256, 320]
+            assert attributes.pipeline_outputs['test.extra.zarr'].attributes.ingestion.mpp == 1.0
+            assert path(root.resolve('images/wsi__extra/s0/zarr.json').toString()).json.shape == [3, 256, 320]
             def table = root.resolve('tables/heart.cell_type_composition')
             assert path(table.resolve('obs/count/zarr.json').toString()).json.shape == [2]
-            assert snapshot(attributes.pipeline_outputs).match()
+            assert snapshot(attributes.pipeline_outputs.collectEntries { name, fragment -> [(name): fragment.elements] }).match()
         }
     }
 }

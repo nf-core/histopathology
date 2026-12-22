@@ -31,10 +31,14 @@ nextflow_pipeline {
             }
             slide_stores.each { store ->
                 def sample = store - '.zarr'
-                def products = path("$outputDir/10_wsidata/$store/zarr.json").json.attributes.pipeline_outputs
-                assert products.keySet().every { name -> name.startsWith("${sample}.") }
-                assert products["${sample}.instanseg.cells.zarr"].kind == 'cells'
-                assert products["${sample}.resnet50.mean.slide_embedding.h5ad"].kind == 'slide_embeddings'
+                def fragments = path("$outputDir/10_wsidata/$store/zarr.json").json.attributes.pipeline_outputs
+                assert fragments.keySet().every { name -> name.startsWith("${sample}.") }
+                assert fragments["${sample}.tiles.zarr"].elements.shapes.tiles == 'tiles'
+                def embeddings = fragments["${sample}.resnet50.embeddings.zarr"].elements
+                assert embeddings.shapes.tiles == 'tiles__resnet50.embeddings'
+                assert embeddings.tables.resnet50_tiles == 'resnet50_tiles__resnet50.embeddings'
+                def pooled = "${sample}.resnet50.mean.slide_embedding.h5ad"
+                assert fragments[pooled].elements.tables[pooled] == 'resnet50.mean.slide_embedding'
             }
             assertAll(
                 { assert slide_stores == ['sample-1.zarr', 'sample-2.zarr'] },
