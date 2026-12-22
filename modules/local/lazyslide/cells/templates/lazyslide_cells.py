@@ -188,7 +188,7 @@ def plot_instances(image, extent, instances, class_colors=None):
 
 
 name = "${model}"
-method_options = json.loads(${groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(model_options))})
+method_options = json.loads(r"""${options_json}""")
 device = torch.device("${task.accelerator ? 'cuda' : 'cpu'}")
 shape_key = "cells" if name in CELLPOSE_MODELS else "nuclei"
 grid = read_zarr("tiles.zarr")

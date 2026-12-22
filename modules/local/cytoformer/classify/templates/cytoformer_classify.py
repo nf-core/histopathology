@@ -210,8 +210,8 @@ def write_multiqc(prefix, sample, source_model, organ, count, image=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--batch-size", type=int, default=16)
-    args = vars(parser.parse_args(shlex.split(${groovy.json.JsonOutput.toJson(task.ext.args ?: '')})))
-    method_options = json.loads(${groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(method_options))})
+    args = vars(parser.parse_args(shlex.split(${cli_args})))
+    method_options = json.loads(r"""${options_json}""")
     if unknown := method_options.keys() - args.keys():
         parser.error(f"Unsupported CytoFormer options: {', '.join(sorted(unknown))}.")
     options = args | method_options

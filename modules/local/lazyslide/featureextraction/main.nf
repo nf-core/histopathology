@@ -50,6 +50,7 @@ process LAZYSLIDE_FEATUREEXTRACTION {
     if (batch < 1) {
         error('Expected a positive embedding batch size.')
     }
+    options_json = groovy.json.JsonOutput.toJson(model_options)
     template('lazyslide_featureextraction.py')
 
     stub:

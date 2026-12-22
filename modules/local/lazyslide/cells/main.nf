@@ -38,6 +38,7 @@ process LAZYSLIDE_CELLS {
     if (!(model in ['instanseg', 'cellpose', 'classpose', 'nulite', 'histoplus'])) {
         error("Unsupported segmentation model: ${model}")
     }
+    options_json = groovy.json.JsonOutput.toJson(model_options)
     template('lazyslide_cells.py')
 
     stub:
