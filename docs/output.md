@@ -21,7 +21,25 @@ Paths are relative to `--outdir`. Set `--save_intermediates` to publish the stor
 | `07_cell_features/`                   | Cell or nucleus morphology and regional composition                            |
 | `08_multiqc/`                         | MultiQC report, data, and plots                                                |
 | `09_qupath/`                          | QuPath project with slides and preloaded objects when `--export_qupath` is set |
+| `10_wsidata/`                         | One self-contained WSIData Zarr per slide                                      |
 | `pipeline_info/`                      | Nextflow execution reports and run metadata                                    |
+
+### Per-slide WSIData
+
+The `slides` workflow output emits one `[meta, slide]` pair per sample. Each `slide` is a WSIData store published as `10_wsidata/<sample>.zarr`.
+
+The store contains the original calibrated pyramid under `images["wsi"]` and results from the stages enabled for that slide, such as tissue masks, QC, nuclei, cell annotations, niches, morphology, embeddings, and tissue regions. Slide-level CSVs become tables with the CSV rows in `obs`, and slide embeddings keep their AnnData contents.
+
+```python
+from spatialdata import read_zarr
+from wsidata import open_wsi
+
+wsi = open_wsi(read_zarr("results/10_wsidata/<sample>.zarr"), image_key="wsi")
+```
+
+The merger reads the images, labels, points, shapes and tables present in each SpatialData fragment. The regular grid from `<sample>.tiles.zarr` keeps its `tiles` key. Other layers use names such as `nuclei__instanseg.cells` and `tiles__resnet50.embeddings`. Tables refer to the renamed layers and retain their instance IDs.
+
+Look up a fragment by filename in `attrs["pipeline_outputs"]`. Its `elements` map records the original and merged layer names. For Zarr fragments, `attributes` also preserves the original store metadata.
 
 ### QuPath project
 

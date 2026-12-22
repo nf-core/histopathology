@@ -57,7 +57,7 @@ workflow SEGMENTATION {
             .map { meta, stores -> tuple(meta, stores.sort { store -> store.name }) }
         SPATIALDATA_SEGMENTATIONAGREEMENT(ch_segmentations)
         ch_agreement = SPATIALDATA_SEGMENTATIONAGREEMENT.out.agreement
-        ch_multiqc_files = ch_multiqc_files.mix(SPATIALDATA_SEGMENTATIONAGREEMENT.out.multiqc_files)
+        ch_multiqc_files = ch_multiqc_files.mix(SPATIALDATA_SEGMENTATIONAGREEMENT.out.multiqc_files.flatten())
     }
 
     emit:

@@ -1,9 +1,17 @@
 .DS_Store
+**/*.zarr/**
+**/*.h5ad
+03_segmentation/*.csv
+04_cell_types/*.csv
+07_cell_features/*.csv
 08_multiqc/multiqc_data/multiqc.parquet
 08_multiqc/multiqc_data/multiqc.log
 08_multiqc/multiqc_data/multiqc_data.json
 08_multiqc/multiqc_data/multiqc_sources.txt
 08_multiqc/multiqc_data/multiqc_software_versions.txt
+08_multiqc/multiqc_data/multiqc_agreement-*.txt
+08_multiqc/multiqc_data/multiqc_histopathology_*.txt
+08_multiqc/multiqc_data/multiqc_sample-*.txt
 08_multiqc/multiqc_data/llms-full.txt
 08_multiqc/multiqc_plots/{svg,pdf,png}/*.{svg,pdf,png}
 08_multiqc/multiqc_report.html

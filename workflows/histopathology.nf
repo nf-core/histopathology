@@ -4,6 +4,7 @@
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 include { WSIDATA_INGEST         } from '../modules/local/wsidata/ingest/main'
+include { WSIDATA_EXTEND         } from '../modules/local/wsidata/extend/main'
 include { LAZYSLIDE_FINDTISSUES   } from '../modules/local/lazyslide/findtissues/main'
 include { LAZYSLIDE_TILETISSUES   } from '../modules/local/lazyslide/tiletissues/main'
 include { QC                     } from '../subworkflows/local/qc/main'
@@ -116,11 +117,15 @@ workflow HISTOPATHOLOGY {
     )
 
     def ch_multiqc_files = LAZYSLIDE_FINDTISSUES.out.multiqc_files.mix(QC.out.multiqc_files)
+    def ch_fragments = LAZYSLIDE_FINDTISSUES.out.mask
+        .map { meta, mask, _method -> [meta, mask] }
+        .mix(ch_tiles, QC.out.tile_qc, QC.out.slide_qc)
 
     def ch_normalized_slides = channel.empty()
     if (stain_reference) {
         STAIN_NORMALIZATION(ch_slides_with_masks, stain_normalization, stain_reference)
         ch_normalized_slides = STAIN_NORMALIZATION.out.slides
+        ch_fragments = ch_fragments.mix(ch_normalized_slides)
         ch_multiqc_files = ch_multiqc_files.mix(STAIN_NORMALIZATION.out.multiqc_files)
     }
     def ch_analysis_slides = stain_reference ? ch_normalized_slides : WSIDATA_INGEST.out.slide
@@ -145,6 +150,7 @@ workflow HISTOPATHOLOGY {
         )
         ch_cells = SEGMENTATION.out.cells
         ch_segmentation_agreement = SEGMENTATION.out.agreement
+        ch_fragments = ch_fragments.mix(ch_cells, ch_segmentation_agreement)
         ch_multiqc_files = ch_multiqc_files.mix(SEGMENTATION.out.multiqc_files)
     }
 
@@ -155,11 +161,13 @@ workflow HISTOPATHOLOGY {
             .combine(WSIDATA_INGEST.out.slide, by: 0)
         CYTOFORMER_CLASSIFY(ch_typing_inputs, cytoformer_organ)
         ch_cell_types = CYTOFORMER_CLASSIFY.out.cell_types
+        ch_fragments = ch_fragments.mix(ch_cell_types)
         ch_multiqc_files = ch_multiqc_files.mix(CYTOFORMER_CLASSIFY.out.multiqc_files)
     }
 
     def ch_classification_sources = ch_cells.mix(ch_cell_types)
     SPATIALDATA_CELLTYPECOMPOSITION(ch_classification_sources.combine(ch_slides_with_masks, by: 0))
+    ch_fragments = ch_fragments.mix(SPATIALDATA_CELLTYPECOMPOSITION.out.composition)
     ch_multiqc_files = ch_multiqc_files.mix(SPATIALDATA_CELLTYPECOMPOSITION.out.multiqc_files)
 
     def ch_cell_neighborhoods = channel.empty()
@@ -170,6 +178,7 @@ workflow HISTOPATHOLOGY {
             cell_neighborhood_permutations,
         )
         ch_cell_neighborhoods = SQUIDPY_NEIGHBORHOODENRICHMENT.out.neighborhoods
+        ch_fragments = ch_fragments.mix(ch_cell_neighborhoods)
         ch_multiqc_files = ch_multiqc_files.mix(SQUIDPY_NEIGHBORHOODENRICHMENT.out.multiqc_files)
     }
 
@@ -184,6 +193,7 @@ workflow HISTOPATHOLOGY {
             cell_niche_resolution,
         )
         ch_cell_niches = SQUIDPY_NICHES.out.niches
+        ch_fragments = ch_fragments.mix(ch_cell_niches)
         ch_multiqc_files = ch_multiqc_files.mix(SQUIDPY_NICHES.out.multiqc_files)
     }
 
@@ -241,12 +251,14 @@ workflow HISTOPATHOLOGY {
             required_grids,
         )
         ch_embeddings = TILE_EMBEDDINGS.out.embeddings.map { meta, store, _model -> [meta, store] }
+        ch_fragments = ch_fragments.mix(ch_embeddings)
         if (tissue_domain_resolution != null) {
             LAZYSLIDE_SPATIALDOMAIN(
                 TILE_EMBEDDINGS.out.embeddings.combine(WSIDATA_INGEST.out.slide, by: 0),
                 tissue_domain_resolution,
             )
             ch_tissue_domains = LAZYSLIDE_SPATIALDOMAIN.out.domains
+            ch_fragments = ch_fragments.mix(ch_tissue_domains)
             ch_multiqc_files = ch_multiqc_files.mix(LAZYSLIDE_SPATIALDOMAIN.out.multiqc_files)
         }
         if (slide_methods) {
@@ -258,6 +270,7 @@ workflow HISTOPATHOLOGY {
                 }
             LAZYSLIDE_FEATUREAGGREGATION(ch_slide_inputs)
             ch_slide_embeddings = LAZYSLIDE_FEATUREAGGREGATION.out.embeddings
+            ch_fragments = ch_fragments.mix(ch_slide_embeddings)
         }
     }
 
@@ -268,6 +281,7 @@ workflow HISTOPATHOLOGY {
         }
         LAZYSLIDE_TISSUEREGIONS(ch_region_domains.join(ch_slides_with_masks), cell_region_domain_model)
         ch_tissue_regions = LAZYSLIDE_TISSUEREGIONS.out.regions
+        ch_fragments = ch_fragments.mix(ch_tissue_regions)
         ch_multiqc_files = ch_multiqc_files.mix(LAZYSLIDE_TISSUEREGIONS.out.multiqc_files)
     }
 
@@ -290,8 +304,14 @@ workflow HISTOPATHOLOGY {
         SPATIALDATA_CELLFEATURES(ch_feature_inputs)
         ch_cell_features = SPATIALDATA_CELLFEATURES.out.features
         ch_region_composition = SPATIALDATA_CELLFEATURES.out.composition
+        ch_fragments = ch_fragments.mix(ch_cell_features, ch_region_composition)
         ch_multiqc_files = ch_multiqc_files.mix(SPATIALDATA_CELLFEATURES.out.multiqc_files)
     }
+
+    def ch_slide_fragments = ch_fragments.groupTuple(sort: { fragment -> fragment.name })
+    WSIDATA_EXTEND(
+        WSIDATA_INGEST.out.slide.join(ch_slide_fragments, failOnDuplicate: true, failOnMismatch: true)
+    )
 
     def ch_qupath_project = channel.empty()
     if (export_qupath) {
@@ -385,7 +405,7 @@ workflow HISTOPATHOLOGY {
         }
     )
     emit:
-    slides            = WSIDATA_INGEST.out.slide                                  // channel: [ val(meta), path(slide) ]
+    slides            = WSIDATA_EXTEND.out.slide                                  // channel: [ val(meta), path(slide) ]
     normalized_slides = ch_normalized_slides                                     // channel: [ val(meta), path(slide) ]
     tiles             = ch_tiles                                                  // channel: [ val(meta), path(tiles) ]
     tile_qc           = QC.out.tile_qc                                            // channel: [ val(meta), path(scored_tiles) ]

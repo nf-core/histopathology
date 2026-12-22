@@ -14,13 +14,34 @@ nextflow_pipeline {
 
         then {
             // stable_path: All files + folders in ${params.outdir}/ with a stable path (including file name)
-            def stable_path = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignore: ['pipeline_info/*.{html,json,txt}'])
+            // MultiQC skips Kaleido static plot export under Rosetta on Apple Silicon.
+            def stable_path = getAllFilesFromDir(
+                params.outdir,
+                relative: true,
+                includeDir: true,
+                ignore: ['pipeline_info/*.{html,json,txt}', '08_multiqc/multiqc_plots', '08_multiqc/multiqc_plots/**']
+            )
             // stable_content: All files in ${params.outdir}/ with stable content
             def stable_content = getAllFilesFromDir(params.outdir, ignoreFile: 'tests/.nftignore')
             assert workflow.success
             def report = path("$outputDir/08_multiqc/multiqc_report.html").text
             def report_sections = ['tissue', 'slide_qc', 'tile_qc', 'normalization', 'segmentation', 'cell_type_composition']
+            def slides = java.nio.file.Files.list(path("$outputDir/10_wsidata")).withCloseable { stores ->
+                stores.map { it.fileName.toString() }.sorted().toList()
+            }
+            slides.each { store ->
+                def sample = store - '.zarr'
+                def fragments = path("$outputDir/10_wsidata/$store/zarr.json").json.attributes.pipeline_outputs
+                assert fragments.keySet().every { name -> name.startsWith("${sample}.") }
+                assert fragments["${sample}.tiles.zarr"].elements.shapes.tiles == 'tiles'
+                def embeddings = fragments["${sample}.resnet50.embeddings.zarr"].elements
+                assert embeddings.shapes.tiles == 'tiles__resnet50.embeddings'
+                assert embeddings.tables.resnet50_tiles == 'resnet50_tiles__resnet50.embeddings'
+                def pooled = "${sample}.resnet50.mean.slide_embedding.h5ad"
+                assert fragments[pooled].elements.tables[pooled] == 'resnet50.mean.slide_embedding'
+            }
             assertAll(
+                { assert slides == ['sample-1.zarr', 'sample-2.zarr'] },
                 { assert report_sections.every { section -> report.contains("id=\"histopathology_${section}\"") } },
                 { assert snapshot(
                     // pipeline versions.yml file for multiqc from which Nextflow version is removed because we test pipelines on multiple Nextflow versions

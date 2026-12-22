@@ -64,6 +64,8 @@ jobs:
     runs-on: # use self-hosted runners
       - runs-on=${{ github.run_id }}-nf-test
       - runner=4cpu-linux-x64
+      # Multiple PyTorch/Wave images and Hugging Face weights exceed the 30 GB default volume.
+      - volume=80gb
     strategy:
       fail-fast: false
       matrix:
@@ -96,6 +98,7 @@ jobs:
         env:
           NFT_WORKDIR: ${{ env.NFT_WORKDIR }}
           NXF_VERSION: ${{ matrix.NXF_VER }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         with:
           profile: ${{ matrix.profile }}
           shard: ${{ matrix.shard }}
