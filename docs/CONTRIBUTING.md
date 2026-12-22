@@ -63,18 +63,21 @@ To get started, open the repository in [Codespaces](https://github.com/nf-core/h
 
 ### Testing
 
-Once you have made your changes, run the pipeline with nf-test to test them locally.
-For additional information, use the `--verbose` flag to view the Nextflow console log output.
+CI runs module, subworkflow, and pipeline tests in parallel. Give each new suite one of the three category tags below so CI can select it.
+To run a category locally with the Nextflow console log, use the corresponding command.
 
 ```bash
-nf-test test --tag test --profile +docker --verbose
+nf-test test --tag modules_local --profile +docker --verbose
+nf-test test --tag subworkflows_local --profile +docker --verbose
+nf-test test --tag pipeline --profile +docker --verbose
 ```
 
-If you have added new functionality, ensure you update the test assertions in the `.nf.test` files in the `tests/` directory.
-Update the snapshots with the following command:
+The pipeline test uses both samples from the [upstream samplesheet](https://github.com/nictru/test-datasets/blob/histopathology/samplesheet.csv) and public model weights. It checks that each merged WSIData store contains only its own sample's results, verifies cell detection and embedding dimensions, and checks that MultiQC reports the enabled stages. Cover additional methods in module and subworkflow tests.
+
+If an intentional change affects pipeline outputs, update the assertions in `tests/default.nf.test` and review the snapshot changes after running this command.
 
 ```bash
-nf-test test --tag test --profile +docker --verbose --update-snapshots
+nf-test test --tag pipeline --profile +docker --verbose --update-snapshot
 ```
 
 When you create a pull request with changes, GitHub Actions will run automatic tests.
@@ -96,10 +99,8 @@ For more information about linting tests, see [nf-core/tools API documentation](
 
 #### Pipeline tests
 
-Each nf-core pipeline should be set up with a minimal set of test data.
-GitHub Actions runs the pipeline on this data to ensure it runs through and exits successfully.
-If there are any failures then the automated tests fail.
-These tests are run with the latest available version of Nextflow and the minimum required version specified in the pipeline code.
+GitHub Actions runs affected tests with both the minimum supported Nextflow version and the latest version.
+Failures on the minimum version block `confirm-pass`. Failures on the latest version are reported in a pull request comment.
 
 ### Patch release
 

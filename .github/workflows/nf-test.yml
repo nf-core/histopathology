@@ -31,8 +31,7 @@ jobs:
       - runs-on=${{ github.run_id }}-nf-test-changes
       - runner=4cpu-linux-x64
     outputs:
-      shard: ${{ steps.set-shards.outputs.shard }}
-      total_shards: ${{ steps.set-shards.outputs.total_shards }}
+      targets: ${{ steps.set-targets.outputs.targets }}
     steps:
       - name: Clean Workspace # Purge the workspace in case it's running on a self-hosted runner
         run: |
@@ -44,32 +43,60 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: get number of shards
-        id: set-shards
+      # Keep the seven-shard budget, but let the full pipeline start alongside the faster tests.
+      - name: Get module shards
+        id: modules
         uses: ./.github/actions/get-shards
-        env:
-          NFT_VER: ${{ env.NFT_VER }}
         with:
-          max_shards: 7
+          tags: modules_local
+          max_shards: 4
 
-      - name: debug
+      - name: Get subworkflow shards
+        id: subworkflows
+        uses: ./.github/actions/get-shards
+        with:
+          tags: subworkflows_local
+          max_shards: 2
+
+      - name: Get pipeline shards
+        id: pipeline
+        uses: ./.github/actions/get-shards
+        with:
+          tags: pipeline
+          max_shards: 1
+
+      - name: Build test matrix
+        id: set-targets
+        env:
+          MODULES: ${{ steps.modules.outputs.total_shards }}
+          SUBWORKFLOWS: ${{ steps.subworkflows.outputs.total_shards }}
+          PIPELINE: ${{ steps.pipeline.outputs.total_shards }}
         run: |
-          echo ${{ steps.set-shards.outputs.shard }}
-          echo ${{ steps.set-shards.outputs.total_shards }}
+          targets=$(jq -nc \
+            --argjson modules "$MODULES" \
+            --argjson subworkflows "$SUBWORKFLOWS" \
+            --argjson pipeline "$PIPELINE" '
+            def entries($category; $tags; $runner; $total):
+              [range(1; $total + 1) | {category: $category, tags: $tags, runner: $runner, shard: ., total_shards: $total}];
+            entries("pipeline"; "pipeline"; "16cpu-linux-x64"; $pipeline)
+            + entries("modules"; "modules_local"; "4cpu-linux-x64"; $modules)
+            + entries("subworkflows"; "subworkflows_local"; "4cpu-linux-x64"; $subworkflows)')
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          jq . <<< "$targets"
 
   nf-test:
-    name: "${{ matrix.profile }} | ${{ matrix.NXF_VER }} | ${{ matrix.shard }}/${{ needs.nf-test-changes.outputs.total_shards }}"
+    name: "${{ matrix.target.category }} | ${{ matrix.profile }} | ${{ matrix.NXF_VER }} | ${{ matrix.target.shard }}/${{ matrix.target.total_shards }}"
     needs: [nf-test-changes]
-    if: ${{ needs.nf-test-changes.outputs.total_shards != '0' }}
+    if: ${{ needs.nf-test-changes.outputs.targets != '[]' }}
     runs-on: # use self-hosted runners
-      - runs-on=${{ github.run_id }}-nf-test
-      - runner=4cpu-linux-x64
-      # Multiple PyTorch/Wave images and Hugging Face weights exceed the 30 GB default volume.
+      - runs-on=${{ github.run_id }}-nf-test-${{ matrix.target.category }}
+      - runner=${{ matrix.target.runner }}
+      # The PyTorch images and model weights exceed the 30 GB default volume.
       - volume=80gb
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJson(needs.nf-test-changes.outputs.shard) }}
+        target: ${{ fromJson(needs.nf-test-changes.outputs.targets) }}
         profile: [conda, docker, singularity]
         isMain:
           - ${{ github.base_ref == 'master' || github.base_ref == 'main' }}
@@ -84,7 +111,7 @@ jobs:
           - "latest-everything"
     env:
       NXF_ANSI_LOG: false
-      TOTAL_SHARDS: ${{ needs.nf-test-changes.outputs.total_shards }}
+      TEST_LABEL: "${{ matrix.target.category }} | ${{ matrix.profile }} | ${{ matrix.NXF_VER }} | Shard ${{ matrix.target.shard }}/${{ matrix.target.total_shards }}"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -98,11 +125,11 @@ jobs:
         env:
           NFT_WORKDIR: ${{ env.NFT_WORKDIR }}
           NXF_VERSION: ${{ matrix.NXF_VER }}
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         with:
           profile: ${{ matrix.profile }}
-          shard: ${{ matrix.shard }}
-          total_shards: ${{ env.TOTAL_SHARDS }}
+          tags: ${{ matrix.target.tags }}
+          shard: ${{ matrix.target.shard }}
+          total_shards: ${{ matrix.target.total_shards }}
 
       - name: Report test status
         if: ${{ always() }}
@@ -110,7 +137,7 @@ jobs:
           if [[ "${{ steps.run_nf_test.outcome }}" == "failure" ]]; then
             echo "::error::Test with ${{ matrix.NXF_VER }} failed"
             # Add to workflow summary
-            echo "## ❌ Test failed: ${{ matrix.profile }} | ${{ matrix.NXF_VER }} | Shard ${{ matrix.shard }}/${{ env.TOTAL_SHARDS }}" >> $GITHUB_STEP_SUMMARY
+            echo "## ❌ Test failed: ${TEST_LABEL}" >> "$GITHUB_STEP_SUMMARY"
             if [[ "${{ matrix.NXF_VER }}" == "latest-everything" ]]; then
               echo "::warning::Test with latest-everything failed but will not cause workflow failure. Please check if the error is expected or if it needs fixing."
             fi
@@ -126,7 +153,7 @@ jobs:
         if: ${{ always() && steps.run_nf_test.outcome == 'failure' && matrix.NXF_VER == 'latest-everything' }}
         run: |
           mkdir -p pr-comment-fragment
-          echo "* ❌ \`${{ matrix.profile }}\` | \`${{ matrix.NXF_VER }}\` | Shard ${{ matrix.shard }}/${{ env.TOTAL_SHARDS }}" > pr-comment-fragment/fragment.md
+          echo "* ❌ ${TEST_LABEL}" > pr-comment-fragment/fragment-${{ strategy.job-index }}.md
 
       - name: Upload PR comment fragment
         if: ${{ always() && steps.run_nf_test.outcome == 'failure' && matrix.NXF_VER == 'latest-everything' }}
@@ -136,7 +163,7 @@ jobs:
           path: pr-comment-fragment/
 
   confirm-pass:
-    needs: [nf-test]
+    needs: [nf-test-changes, nf-test]
     if: always()
     runs-on: # use self-hosted runners
       - runs-on=${{ github.run_id }}-confirm-pass
@@ -156,11 +183,10 @@ jobs:
 
       - name: debug-print
         if: always()
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
         run: |
-          echo "::group::DEBUG: `needs` Contents"
-          echo "DEBUG: toJSON(needs) = ${{ toJSON(needs) }}"
-          echo "DEBUG: toJSON(needs.*.result) = ${{ toJSON(needs.*.result) }}"
-          echo "::endgroup::"
+          echo "Discovery and test results: $RESULTS"
 
       - name: Download PR comment fragments
         if: ${{ always() }}
