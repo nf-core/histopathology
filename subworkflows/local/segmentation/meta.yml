@@ -46,6 +46,9 @@ input:
   - segmentation_mpp:
       type: float
       description: Segmentation tile resolution in microns per pixel.
+  - model_options:
+      type: map
+      description: Inference keyword arguments keyed by segmentation model.
 output:
   - cells:
       type: file

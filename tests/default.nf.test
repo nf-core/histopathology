@@ -9,6 +9,8 @@ nextflow_pipeline {
         when {
             params {
                 outdir = "$outputDir"
+                segmentation_options = [instanseg: [seed_threshold: 0.45]]
+                tile_embedding_options = [resnet50: [batch_size: 8]]
             }
         }
 
@@ -39,6 +41,8 @@ nextflow_pipeline {
                 assert java.nio.file.Files.isRegularFile(path("$slide/images/wsi/zarr.json"))
                 assert fragments["${sample}.instanseg.cells.zarr"].attributes.segmentation.instance_count > 0
                 assert fragments["${sample}.tiles.zarr"].elements.shapes.tiles == 'tiles'
+                assert fragments["${sample}.instanseg.cells.zarr"].attributes.segmentation.method_options.seed_threshold == 0.45
+                assert fragments["${sample}.resnet50.embeddings.zarr"].attributes.tile_embeddings.method_options.batch_size == 8
                 def embeddings = fragments["${sample}.resnet50.embeddings.zarr"].elements
                 assert embeddings.shapes.tiles == 'tiles__resnet50.embeddings'
                 def tile_table = embeddings.tables.resnet50_tiles

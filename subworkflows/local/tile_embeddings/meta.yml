@@ -42,6 +42,9 @@ input:
   - grid_overrides:
       type: map
       description: Tile size and resolution to use for encoders paired with learned slide encoders.
+  - model_options:
+      type: map
+      description: Feature extraction keyword arguments keyed by tile encoder.
 output:
   - embeddings:
       type: file

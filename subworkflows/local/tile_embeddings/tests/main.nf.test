@@ -31,6 +31,7 @@ nextflow_workflow {
                 input[7] = ['resnet50', 'uni', 'uni2', 'lunit-bt', 'musk', 'conceptclip', 'conch_v1.5', 'chief', 'conch-madeleine']
                 input[8] = 8
                 input[9] = [chief: [256, 1.0], 'conch-madeleine': [256, 1.0]]
+                input[10] = [resnet50: [batch_size: 4]]
                 """
             }
         }

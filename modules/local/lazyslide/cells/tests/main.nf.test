@@ -10,7 +10,7 @@ nextflow_process {
     tag "lazyslide/findtissues"
     tag "wsidata/ingest"
 
-    test("Segment nuclei on H&E and emit an empty result for a blank slide") {
+    test("Segment cells and nuclei on H&E and emit an empty result for a blank slide") {
         setup {
             run("WSIDATA_INGEST") {
                 script "../../../wsidata/ingest/main.nf"
@@ -41,7 +41,8 @@ nextflow_process {
                 script "../../findtissues/main.nf"
                 process {
                     """
-                    input[0] = WSIDATA_INGEST.out.slide.filter { meta, slide -> meta.id != 'original' }.map { meta, slide -> [meta, slide, 'otsu'] }
+                    input[0] = WSIDATA_INGEST.out.slide.filter { meta, slide -> meta.id != 'original' }
+                    input[1] = 'otsu'
                     """
                 }
             }
@@ -64,20 +65,32 @@ nextflow_process {
                 """
                 def tiles = LAZYSLIDE_TILETISSUES.out.tiles.map { meta, store, _pixels -> [meta, store] }
                 def ch_original = WSIDATA_INGEST.out.slide.filter { meta, slide -> meta.id == 'original' }.map { meta, slide -> slide }
-                input[0] = WSIDATA_INGEST.out.slide.filter { meta, slide -> meta.id != 'original' }.join(tiles).combine(ch_original).map { meta, slide, grid, raw ->
-                    [meta, slide, meta.id == 'tissue' ? raw : slide, grid, 'instanseg']
+                def inputs = WSIDATA_INGEST.out.slide.filter { meta, slide -> meta.id != 'original' }.join(tiles).combine(ch_original).flatMap { meta, slide, grid, raw ->
+                    if (meta.id == 'tissue') {
+                        return [
+                            [meta, slide, raw, grid, 'instanseg', [:]],
+                            [[id: 'tissue-strict'], slide, raw, grid, 'instanseg', [seed_threshold: 1.0]],
+                            [meta, slide, raw, grid, 'cellpose', [rescale: 0.5]],
+                        ]
+                    }
+                    [[meta, slide, slide, grid, 'instanseg', [:]]]
+                }.multiMap { meta, slide, raw, grid, model, options ->
+                    data: tuple(meta, slide, raw, grid)
+                    settings: tuple(model, options)
                 }
+                input[0] = inputs.data
+                input[1] = inputs.settings
                 """
             }
         }
 
         then {
             assert process.success
-            def previews = process.out.multiqc_files.collect { path(it).json }.sort { it.section_name }
-            assert previews*.section_name == ['blank · instanseg', 'tissue · instanseg']
+            def previews = process.out.multiqc_files.collect { path(it).json }
             assert previews*.parent_id.unique() == ['histopathology_segmentation']
-            assert previews*.plot_type == ['html', 'image']
-            def image_data = (previews[1].data =~ /data:image\/jpeg;base64,([^"]+)/)
+            def by_name = previews.collectEntries { [(it.section_name): it] }
+            assert by_name.size() == 4
+            def image_data = (by_name['tissue · instanseg'].data =~ /data:image\/jpeg;base64,([^"]+)/)
             assert image_data.find()
             def image = javax.imageio.ImageIO.read(new ByteArrayInputStream(image_data.group(1).decodeBase64()))
             def colors = (1..19).collectMany { x ->
@@ -86,16 +99,26 @@ nextflow_process {
             assert colors.any { Math.abs(it.red - 30) < 6 && Math.abs(it.green - 190) < 6 && Math.abs(it.blue - 70) < 6 }
             assert colors.any { it.green in 108..178 && it.blue in 75..160 }
 
-            def results = process.out.cells.sort { it[0].id }.collect { meta, store ->
-                def attrs = path(path(store).resolve('zarr.json').toString()).json.attributes.segmentation
-                assert attrs.model == 'instanseg'
-                assert attrs.instance_type == 'nucleus'
-                assert (attrs.instance_count > 0) == (meta.id == 'tissue')
-                assert attrs.tile_spec?.mpp == (meta.id == 'tissue' ? 0.5 : null)
-                assert java.nio.file.Files.isDirectory(path(store).resolve('shapes/nuclei')) == (meta.id == 'tissue')
-                [meta.id, path(store).fileName.toString()]
-            }
-            assert results.size() == 2
+            def results = process.out.cells.collect { meta, store ->
+                def root = path(store)
+                def attrs = path(root.resolve('zarr.json').toString()).json.attributes.segmentation
+                def detected = attrs.instance_count > 0
+                def layer = attrs.model == 'cellpose' ? 'cells' : 'nuclei'
+                assert root.fileName.toString() == "${meta.id}.${attrs.model}.cells.zarr"
+                assert java.nio.file.Files.isDirectory(root.resolve("shapes/$layer")) == detected
+                assert by_name["${meta.id} · ${attrs.model}"].plot_type == (detected ? 'image' : 'html')
+                assert attrs.tile_spec?.mpp == (meta.id == 'blank' ? null : 0.5)
+                if (attrs.model == 'cellpose') {
+                    assert attrs.instance_type == 'model_defined'
+                    assert attrs.method_options == [rescale: 0.5]
+                } else {
+                    assert attrs.model == 'instanseg'
+                    assert attrs.instance_type == 'nucleus'
+                    assert detected == (meta.id == 'tissue')
+                    assert attrs.method_options == (meta.id == 'tissue-strict' ? [seed_threshold: 1.0] : null)
+                }
+                [meta.id, root.fileName.toString()]
+            }.sort { it[1] }
             assert snapshot(results).match()
         }
     }

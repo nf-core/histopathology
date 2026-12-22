@@ -1,10 +1,18 @@
 {
-    "Segment nuclei on H&E and emit an empty result for a blank slide": {
+    "Segment cells and nuclei on H&E and emit an empty result for a blank slide": {
         "content": [
             [
                 [
                     "blank",
                     "blank.instanseg.cells.zarr"
+                ],
+                [
+                    "tissue-strict",
+                    "tissue-strict.instanseg.cells.zarr"
+                ],
+                [
+                    "tissue",
+                    "tissue.cellpose.cells.zarr"
                 ],
                 [
                     "tissue",

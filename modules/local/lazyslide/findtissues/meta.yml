@@ -19,10 +19,10 @@ input:
         type: directory
         description: WSIData store with its RGB image under the wsi key.
         pattern: "*.zarr"
-    - method:
-        type: string
-        description: LazySlide tissue segmentation method.
-        enum: [otsu, entropy, grandqc-tissue, hest-tissue-segmentation, pathprofiler]
+  - method:
+      type: string
+      description: LazySlide tissue segmentation method.
+      enum: [otsu, entropy, grandqc-tissue, hest-tissue-segmentation, pathprofiler]
 output:
   mask:
     - - meta:

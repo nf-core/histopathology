@@ -29,6 +29,7 @@ process CYTOFORMER_CLASSIFY {
     input:
     tuple val(meta), path(instances), path(slide, stageAs: 'original.zarr')
     val organ
+    val method_options
 
     output:
     tuple val(meta), path("${prefix}.cytoformer.zarr"), emit: cell_types
@@ -46,6 +47,7 @@ process CYTOFORMER_CLASSIFY {
     if (!(organ ==~ /[a-z_]+/)) {
         error("Invalid CytoFormer organ: ${organ}")
     }
+    options_json = groovy.json.JsonOutput.toJson(method_options)
     template('cytoformer_classify.py')
 
     stub:

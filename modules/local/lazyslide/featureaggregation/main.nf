@@ -16,7 +16,8 @@ process LAZYSLIDE_FEATUREAGGREGATION {
     }
 
     input:
-    tuple val(meta), path(embeddings, stageAs: 'embeddings.zarr'), path(slide, stageAs: 'source.zarr'), val(tile_model), val(method)
+    tuple val(meta), path(embeddings, stageAs: 'embeddings.zarr'), path(slide, stageAs: 'source.zarr'), val(tile_model)
+    tuple val(method), val(model_options)
 
     output:
     tuple val(meta), path("${prefix}.${tile_model}.${method}.slide_embedding.h5ad"), emit: embeddings
@@ -30,6 +31,7 @@ process LAZYSLIDE_FEATUREAGGREGATION {
     if (!(prefix ==~ /[A-Za-z0-9_][A-Za-z0-9_.-]*/) || !([tile_model, method].every { name -> name ==~ /[a-z0-9][a-z0-9_.-]*/ })) {
         error('Invalid slide embedding prefix, tile model, or aggregation method.')
     }
+    options_json = groovy.json.JsonOutput.toJson(model_options)
     template('lazyslide_featureaggregation.py')
 
     stub:
