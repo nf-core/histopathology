@@ -31,12 +31,9 @@ workflow PIPELINE_INITIALISATION {
     monochrome_logs    // boolean: Do not use coloured log outputs
     nextflow_cli_args  //   array: List of positional nextflow CLI args
     outdir             //  string: The output directory where the results will be saved
-    input              //  string: Path to input samplesheet
     help               // boolean: Display help message and exit
     help_full          // boolean: Show the full help message
     show_hidden        // boolean: Show hidden parameters in the help message
-    stain_reference    //  string: Optional sample ID used to fit the stain reference
-    finest_mpp         //  number: Finest explicit resolution among all requested tile grids
 
     main:
 
@@ -101,37 +98,8 @@ workflow PIPELINE_INITIALISATION {
         nextflow_cli_args
     )
 
-    //
-    // Create channel from input file provided through params.input
-    //
-
-    def slides = samplesheetToList(input, "${projectDir}/assets/schema_input.json")
-    def sample_counts = slides.countBy { row -> row[0].id }
-    def duplicate = sample_counts.find { _id, count -> count > 1 }
-    if (duplicate) {
-        error("Duplicate sample ID in the slide samplesheet: ${duplicate.key}")
-    }
-    if (stain_reference && !sample_counts.containsKey(stain_reference)) {
-        error("Reference sample '${stain_reference}' was not found in the samplesheet. Check --stain_reference.")
-    }
-    def incompatible = slides
-        .collect { row -> row[0] }
-        .findAll { meta ->
-            meta.mpp !in [null, []] && meta.mpp.toString().toBigDecimal() > finest_mpp
-        }
-    if (incompatible) {
-        def samples = incompatible.collect { meta -> "  - ${meta.id} (${meta.mpp} µm/px)" }
-        error(
-            "The selected tile grids require slides at ${finest_mpp} µm/px or finer. These samples would require upsampling:\n" +
-            "${samples.join('\n')}\nUse higher-resolution slides or choose compatible models and grid settings."
-        )
-    }
-    def ch_samplesheet = channel.fromList(slides)
-        .map { row -> validateInputSamplesheet(row) }
-
     emit:
-    samplesheet = ch_samplesheet
-    versions    = ch_versions
+    versions = ch_versions
 }
 
 /*
@@ -185,8 +153,29 @@ workflow PIPELINE_COMPLETION {
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 
-def validateInputSamplesheet(row) {
-    return row
+def readSamplesheet(input, stain_reference, finest_mpp) {
+    def slides = samplesheetToList(input, "${projectDir}/assets/schema_input.json")
+    def sample_counts = slides.countBy { row -> row[0].id }
+    def duplicate = sample_counts.find { _id, count -> count > 1 }
+    if (duplicate) {
+        error("Duplicate sample ID in the slide samplesheet: ${duplicate.key}")
+    }
+    if (stain_reference && !sample_counts.containsKey(stain_reference)) {
+        error("Reference sample '${stain_reference}' was not found in the samplesheet. Check --stain_reference.")
+    }
+    def incompatible = slides
+        .collect { row -> row[0] }
+        .findAll { meta ->
+            meta.mpp !in [null, []] && meta.mpp.toString().toBigDecimal() > finest_mpp
+        }
+    if (incompatible) {
+        def samples = incompatible.collect { meta -> "  - ${meta.id} (${meta.mpp} µm/px)" }
+        error(
+            "The selected tile grids require slides at ${finest_mpp} µm/px or finer. These samples would require upsampling:\n" +
+            "${samples.join('\n')}\nUse higher-resolution slides or choose compatible models and grid settings."
+        )
+    }
+    return slides
 }
 
 //

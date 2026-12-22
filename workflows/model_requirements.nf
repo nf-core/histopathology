@@ -1,53 +1,34 @@
-// Resolve all consumers before scheduling tiles. Only the four extraction settings
-// identify a grid, regardless of which method requested it or how numbers were written.
-def grid_number(value, key, owner) {
-    if (value == null || !value.toString().isBigDecimal()) {
-        error("Invalid ${key} for ${owner}. Expected a number.")
-    }
+// Normalize numbers so grids from the registry, CLI and params files compare equally.
+def grid_number(value) {
     return value.toString().toBigDecimal().stripTrailingZeros()
 }
 
-def tile_grid(spec, owner, native_mpp = false) {
-    def pixels = grid_number(spec.tile_px, 'tile_px', owner)
-    def mpp = native_mpp ? '' : grid_number(spec.mpp, 'mpp', owner)
-    def overlap = grid_number(spec.overlap, 'overlap', owner)
-    def background = grid_number(spec.background_fraction, 'background_fraction', owner)
-    if (pixels < 1 || pixels > Integer.MAX_VALUE || pixels.scale() > 0) {
-        error("Invalid tile_px for ${owner}. Expected a positive integer.")
+def tile_grid(spec) {
+    def pixels = grid_number(spec.tile_px).intValueExact()
+    def mpp = spec.mpp == null ? null : grid_number(spec.mpp)
+    def overlap = grid_number(spec.overlap)
+    def background = grid_number(spec.background_fraction)
+    // Keep invalid grids out of the task graph even with --validate_params disabled.
+    if (pixels <= 0 || (mpp != null && mpp <= 0) || overlap < 0 || overlap >= 1 || background < 0 || background > 1) {
+        error("Invalid tile grid: ${spec}")
     }
-    if (!native_mpp && mpp <= 0) {
-        error("Invalid mpp for ${owner}. Expected a positive number.")
-    }
-    if (overlap < 0 || overlap >= 1) {
-        error("Invalid overlap for ${owner}. Expected a fraction in [0, 1).")
-    }
-    if (background < 0 || background > 1) {
-        error("Invalid background_fraction for ${owner}. Expected a fraction in [0, 1].")
-    }
-    return [tile_px: pixels.intValue(), mpp: mpp, overlap: overlap, background_fraction: background]
+    return [tile_px: pixels, mpp: mpp, overlap: overlap, background_fraction: background]
 }
 
-def model_settings(name, defaults, options) {
-    def overrides = options.containsKey('grid') ? options.grid : [:]
-    if (!(overrides instanceof Map)) {
-        error("Expected grid for ${name} to be a map of tile settings.")
+def model_settings(defaults, options) {
+    def overrides = options?.grid ?: [:]
+    if (overrides.keySet() - defaults.keySet() || overrides.containsValue(null)) {
+        error("Invalid grid settings: ${overrides}")
     }
-    def unknown = overrides.keySet() - ['tile_px', 'mpp', 'overlap', 'background_fraction']
-    if (unknown) {
-        error("Unknown grid settings for ${name}: ${unknown.join(', ')}.")
-    }
-    def grid = tile_grid(defaults + overrides, name)
-    return [grid: grid, options: options.findAll { key, _value -> key != 'grid' }]
+    def inference = options?.findAll { key, _value -> key != 'grid' } ?: [:]
+    return [grid: tile_grid(defaults + overrides), options: inference]
 }
 
 def selected_methods(selection) {
-    return (!selection || selection == 'none') ? [] : selection.split(',', -1).collect { name -> name.trim() }.unique()
+    return (!selection || selection == 'none') ? [] : selection.split(',', -1)*.trim().unique()
 }
 
 def check_method_options(parameter, options, methods) {
-    if (options != null && (!(options instanceof Map) || options.values().any { value -> !(value instanceof Map) })) {
-        error("Expected --${parameter} to contain a map of options for each selected method.")
-    }
     def unused = (options?.keySet() ?: []) - methods
     if (unused) {
         error("Unselected methods in --${parameter}: ${unused.join(', ')}.")
@@ -55,72 +36,56 @@ def check_method_options(parameter, options, methods) {
 }
 
 def plan_tile_grids(registry, settings) {
-    def regular = tile_grid(
-        [
-            tile_px: settings.tile_px,
-            mpp: settings.tile_mpp,
-            overlap: settings.tile_overlap,
-            background_fraction: settings.tile_background_fraction,
-        ],
-        'tile QC',
-        settings.tile_mpp == null,
-    )
-    def variant = settings.grandqc_variant
-    if (!registry.grandqc[variant]) {
-        error("Unsupported GrandQC variant: ${variant}.")
-    }
-    def grandqc = tile_grid(registry.grandqc[variant], 'GrandQC')
-    def background = [background_fraction: regular.background_fraction]
+    def background = [background_fraction: settings.tile_background_fraction]
+    def reference = [tile_px: settings.tile_px, mpp: settings.tile_mpp, overlap: settings.tile_overlap]
+    def regular = tile_grid(background + reference)
+    def grandqc = tile_grid(registry.grandqc[settings.grandqc_variant])
 
     def segmenters = selected_methods(settings.segmentation_model)
     check_method_options('segmentation_options', settings.segmentation_options, segmenters)
+    def resolution = settings.segmentation_mpp == null ? [:] : [mpp: settings.segmentation_mpp]
     def segmentation = segmenters.collectEntries { model ->
-        if (!registry.segmentation[model]) {
-            error("Unsupported segmentation model: ${model}.")
-        }
-        def defaults = background + registry.segmentation[model]
-        if (settings.segmentation_mpp != null) {
-            defaults.mpp = settings.segmentation_mpp
-        }
-        [model, model_settings(model, defaults, settings.segmentation_options?.get(model) ?: [:])]
+        def defaults = background + registry.segmentation[model] + resolution
+        [model, model_settings(defaults, settings.segmentation_options?.get(model))]
     }
 
+    // Pooling accepts any encoder. Learned slide models fix both the encoder and its grid.
     def methods = selected_methods(settings.slide_embedding_method)
     check_method_options('slide_embedding_options', settings.slide_embedding_options, methods)
-    def required = [:]
+    def required_grids = [:]
     def slide_encoders = methods.collectEntries { method ->
         if (method in ['mean', 'median', 'max']) {
             return [method, null]
         }
         def pair = registry.slide_encoders[method]
-        if (!pair) {
-            error("Unsupported slide embedding method: ${method}.")
-        }
-        def grid = tile_grid(background + pair, method)
         def encoder = pair.tile_encoder
-        if (required[encoder] && required[encoder] != grid) {
+        def grid = tile_grid(background + pair)
+        if (required_grids[encoder] && required_grids[encoder] != grid) {
             error("Selected slide encoders require incompatible grids for ${encoder}.")
         }
-        required[encoder] = grid
+        required_grids[encoder] = grid
         return [method, encoder]
     }
 
-    def encoders = (selected_methods(settings.embedding_model) + required.keySet()).unique()
+    def encoders = (selected_methods(settings.embedding_model) + required_grids.keySet()).unique()
     check_method_options('tile_embedding_options', settings.tile_embedding_options, encoders)
+    def fallback = background + registry.default_tile_encoder
     def tile_encoders = encoders.collectEntries { model ->
-        def defaults = required[model] ?: (background + registry.default_tile_encoder + (registry.tile_encoders[model] ?: [:]))
-        def resolved = model_settings(model, defaults, settings.tile_embedding_options?.get(model) ?: [:])
-        if (required[model] && resolved.grid != required[model]) {
-            error("Grid override for ${model} conflicts with the selected slide encoder. Required grid: ${required[model]}.")
+        def fixed = required_grids[model]
+        def defaults = fixed ?: fallback + (registry.tile_encoders[model] ?: [:])
+        def resolved = model_settings(defaults, settings.tile_embedding_options?.get(model))
+        if (fixed && resolved.grid != fixed) {
+            error("Grid override for ${model} conflicts with the selected slide encoder. Required grid: ${fixed}.")
         }
         [model, resolved]
     }
-    def grids = [regular, grandqc] + (segmentation.values() + tile_encoders.values()).collect { entry -> entry.grid }
+
+    def grids = [regular, grandqc] + segmentation.values()*.grid + tile_encoders.values()*.grid
     return [
         regular: regular,
         grandqc: grandqc,
         additional: grids.unique() - [regular],
-        finest_mpp: grids.collect { grid -> grid.mpp }.findAll { mpp -> mpp != '' }.min(),
+        finest_mpp: grids*.mpp.min(),
         segmentation: segmentation,
         tile_encoders: tile_encoders,
         slide_encoders: slide_encoders,

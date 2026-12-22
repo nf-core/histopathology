@@ -97,23 +97,42 @@ nextflow_function {
         }
     }
 
+    test("Keep native resolution distinct from an explicit MPP") {
+        when {
+            function {
+                """
+                input[0] = new groovy.json.JsonSlurper().parseText(file('${registry}').text)
+                input[1] = ${defaults.inspect()} + [tile_mpp: null, embedding_model: 'uni']
+                """
+            }
+        }
+
+        then {
+            assert function.success
+            def plan = function.result
+            assert plan.regular.mpp == null
+            assert plan.finest_mpp == 0.5
+            assert plan.additional == [plan.grandqc, plan.tile_encoders.uni.grid]
+        }
+    }
+
     [
-        [grid: [tile_px: 448], message: 'conflicts with the selected slide encoder'],
-        [grid: [overlap: 1], message: 'Invalid overlap'],
-        [grid: [mpp: 0], message: 'Invalid mpp'],
-        [grid: [tile_px: 2.5], message: 'Invalid tile_px'],
-        [grid: [background_fraction: -1], message: 'Invalid background_fraction'],
-        [grid: [tile_size: 512], message: 'Unknown grid settings'],
+        [
+            settings: [slide_embedding_method: 'titan', tile_embedding_options: [titan: [grid: [tile_px: 448]]]],
+            message: 'conflicts with the selected slide encoder',
+        ],
+        [settings: [tile_overlap: 1], message: 'Invalid tile grid'],
+        [settings: [embedding_model: 'uni', tile_embedding_options: [uni: [grid: [tile_size: 512]]]], message: 'Invalid grid settings'],
+        [settings: [segmentation_options: [instanseg: [:]]], message: 'Unselected methods in --segmentation_options: instanseg'],
+        [settings: [tile_embedding_options: [uni: [:]]], message: 'Unselected methods in --tile_embedding_options: uni'],
+        [settings: [slide_embedding_options: [mean: [:]]], message: 'Unselected methods in --slide_embedding_options: mean'],
     ].each { scenario ->
-        test("Reject invalid override - ${scenario.message}") {
+        test("Reject incompatible options - ${scenario.message}") {
             when {
                 function {
                     """
                     input[0] = new groovy.json.JsonSlurper().parseText(file('${registry}').text)
-                    input[1] = ${defaults.inspect()} + [
-                        slide_embedding_method: 'titan',
-                        tile_embedding_options: [titan: [grid: ${scenario.grid.inspect()}]],
-                    ]
+                    input[1] = ${defaults.inspect()} + ${scenario.settings.inspect()}
                     """
                 }
             }

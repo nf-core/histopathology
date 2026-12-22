@@ -15,10 +15,11 @@
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 
-include { plan_tile_grids } from './workflows/model_requirements'
-include { HISTOPATHOLOGY  } from './workflows/histopathology'
+include { plan_tile_grids         } from './workflows/model_requirements'
+include { HISTOPATHOLOGY          } from './workflows/histopathology'
 include { PIPELINE_INITIALISATION } from './subworkflows/local/utils_nfcore_histopathology_pipeline'
 include { PIPELINE_COMPLETION     } from './subworkflows/local/utils_nfcore_histopathology_pipeline'
+include { readSamplesheet         } from './subworkflows/local/utils_nfcore_histopathology_pipeline'
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     NAMED WORKFLOWS FOR PIPELINE
@@ -96,27 +97,26 @@ workflow {
     //
     // SUBWORKFLOW: Run initialisation tasks
     //
-    def requirements = file("${projectDir}/assets/model_requirements.json", checkIfExists: true)
-    def grids = plan_tile_grids(new groovy.json.JsonSlurper().parseText(requirements.text), params)
     PIPELINE_INITIALISATION (
         params.version,
         params.validate_params,
         params.monochrome_logs,
         args,
         params.outdir,
-        params.input,
         params.help,
         params.help_full,
         params.show_hidden,
-        params.stain_reference?.toString(),
-        grids.finest_mpp,
     )
+
+    def requirements = file("${projectDir}/assets/model_requirements.json", checkIfExists: true)
+    def grids = plan_tile_grids(new groovy.json.JsonSlurper().parseText(requirements.text), params)
+    def slides = readSamplesheet(params.input, params.stain_reference?.toString(), grids.finest_mpp)
 
     //
     // WORKFLOW: Run main workflow
     //
     NFCORE_HISTOPATHOLOGY (
-        PIPELINE_INITIALISATION.out.samplesheet,
+        channel.fromList(slides),
         grids,
     )
     //
