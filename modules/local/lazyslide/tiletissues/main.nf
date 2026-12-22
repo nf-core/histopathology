@@ -37,8 +37,10 @@ process LAZYSLIDE_TILETISSUES {
     if (!(prefix ==~ /[A-Za-z0-9_][A-Za-z0-9_.-]*/)) {
         error("Unsafe output prefix: ${prefix}")
     }
+    def metadata = groovy.json.JsonOutput.toJson([zarr_format: 3, node_type: 'group', attributes: [tile_grid: grid]])
     """
     mkdir '${prefix}.tiles.zarr'
+    echo '${metadata}' > '${prefix}.tiles.zarr/zarr.json'
     echo '{}' > versions.yml
     """
 }

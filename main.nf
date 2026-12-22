@@ -130,6 +130,16 @@ workflow {
         params.monochrome_logs,
         NFCORE_HISTOPATHOLOGY.out.multiqc_report
     )
+
+    publish:
+    tiles = NFCORE_HISTOPATHOLOGY.out.tiles
+}
+
+output {
+    tiles {
+        path '01_preprocessing/tiles'
+        enabled params.save_intermediates.toString().toBoolean()
+    }
 }
 
 /*

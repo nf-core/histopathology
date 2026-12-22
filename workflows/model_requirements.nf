@@ -84,7 +84,7 @@ def plan_tile_grids(registry, settings) {
     return [
         regular: regular,
         grandqc: grandqc,
-        additional: grids.unique() - [regular],
+        all: grids.unique(),
         finest_mpp: grids*.mpp.min(),
         segmentation: segmentation,
         tile_encoders: tile_encoders,

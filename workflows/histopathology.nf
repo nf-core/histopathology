@@ -7,7 +7,6 @@ include { WSIDATA_INGEST         } from '../modules/local/wsidata/ingest/main'
 include { WSIDATA_EXTEND         } from '../modules/local/wsidata/extend/main'
 include { LAZYSLIDE_FINDTISSUES   } from '../modules/local/lazyslide/findtissues/main'
 include { LAZYSLIDE_TILETISSUES   } from '../modules/local/lazyslide/tiletissues/main'
-include { LAZYSLIDE_TILETISSUES as MODEL_TILETISSUES } from '../modules/local/lazyslide/tiletissues/main'
 include { check_method_options } from './model_requirements'
 include { QC                     } from '../subworkflows/local/qc/main'
 include { SEGMENTATION           } from '../subworkflows/local/segmentation/main'
@@ -34,6 +33,12 @@ include { methodsDescriptionText } from '../subworkflows/local/utils_nfcore_hist
     RUN MAIN WORKFLOW
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
+
+def select_grid(ch_grids, target) {
+    return ch_grids
+        .filter { _meta, _tiles, grid -> grid == target }
+        .map { meta, tiles, _grid -> tuple(meta, tiles) }
+}
 
 def model_tiles(ch_grids, methods) {
     return ch_grids.flatMap { meta, tiles, grid ->
@@ -116,17 +121,10 @@ workflow HISTOPATHOLOGY {
         .map { meta, mask, _method -> tuple(meta, mask) }
     def ch_slides_with_masks = WSIDATA_INGEST.out.slide.join(ch_primary_masks)
 
-    // Only the primary grid is published or sent to QuPath as the reference for tile QC.
-    LAZYSLIDE_TILETISSUES(ch_slides_with_masks, [grids.regular])
+    LAZYSLIDE_TILETISSUES(ch_slides_with_masks, grids.all)
     def ch_grids = LAZYSLIDE_TILETISSUES.out.tiles
-    if (grids.additional) {
-        MODEL_TILETISSUES(ch_slides_with_masks, grids.additional)
-        ch_grids = ch_grids.mix(MODEL_TILETISSUES.out.tiles)
-    }
-    def ch_tiles = LAZYSLIDE_TILETISSUES.out.tiles.map { meta, tiles, _grid -> [meta, tiles] }
-    def ch_grandqc_tiles = ch_grids
-        .filter { _meta, _tiles, grid -> grid == grids.grandqc }
-        .map { meta, tiles, _grid -> [meta, tiles] }
+    def ch_tiles = select_grid(ch_grids, grids.regular)
+    def ch_grandqc_tiles = select_grid(ch_grids, grids.grandqc)
     QC(WSIDATA_INGEST.out.slide, ch_tiles, ch_grandqc_tiles, grandqc_variant)
 
     def ch_multiqc_files = LAZYSLIDE_FINDTISSUES.out.multiqc_files.mix(QC.out.multiqc_files)

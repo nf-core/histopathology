@@ -54,11 +54,6 @@
                     "spatialdata": "0.9.0",
                     "wsidata": "0.12.0"
                 },
-                "MODEL_TILETISSUES": {
-                    "lazyslide": "0.13.0",
-                    "spatialdata": "0.9.0",
-                    "wsidata": "0.12.0"
-                },
                 "SPATIALDATA_CELLTYPECOMPOSITION": {
                     "dask": "2026.11.0",
                     "spatialdata": "0.9.0",
