@@ -66,6 +66,7 @@ workflow HISTOPATHOLOGY {
     cell_niche_resolution
     cell_features
     cell_region_domain_model
+    model_plan
     embedding_batch_size
     slide_embedding_options
     tissue_domain_resolution
@@ -231,6 +232,7 @@ workflow HISTOPATHOLOGY {
         TILE_EMBEDDINGS(
             ch_analysis_slides,
             model_tiles(ch_grids, grids.tile_encoders),
+            model_plan,
             embedding_batch_size,
         )
         ch_embeddings = TILE_EMBEDDINGS.out.embeddings.map { meta, store, _model -> [meta, store] }

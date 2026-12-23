@@ -2,6 +2,9 @@
     "-profile test": {
         "content": [
             {
+                "HUGGINGFACE_DOWNLOAD": {
+                    "huggingface_hub": "1.18.0"
+                },
                 "LAZYSLIDE_CELLS": {
                     "geopandas": "1.2.0",
                     "lazyslide": "0.13.0",

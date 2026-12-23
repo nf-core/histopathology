@@ -1,8 +1,8 @@
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "title": "Histopathology model tiling requirements",
+    "title": "Histopathology model requirements",
     "type": "object",
-    "required": ["default_tile_encoder", "tile_encoders", "slide_encoders", "segmentation", "grandqc"],
+    "required": ["default_tile_encoder", "tile_encoders", "tile_weights", "slide_encoders", "segmentation", "grandqc"],
     "additionalProperties": false,
     "properties": {
         "default_tile_encoder": { "$ref": "#/$defs/grid", "required": ["overlap"] },
@@ -10,6 +10,14 @@
             "type": "object",
             "propertyNames": { "$ref": "#/$defs/model" },
             "additionalProperties": { "$ref": "#/$defs/grid" }
+        },
+        "tile_weights": {
+            "description": "A pinned Hugging Face repository or the name of another encoder using the same weights.",
+            "type": "object",
+            "propertyNames": { "$ref": "#/$defs/model" },
+            "additionalProperties": {
+                "oneOf": [{ "$ref": "#/$defs/model" }, { "$ref": "#/$defs/weights" }]
+            }
         },
         "slide_encoders": {
             "type": "object",
@@ -35,6 +43,23 @@
     },
     "$defs": {
         "model": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]*$" },
+        "weights": {
+            "type": "object",
+            "required": ["repo", "revision", "gated", "files"],
+            "additionalProperties": false,
+            "properties": {
+                "repo": { "type": "string", "pattern": "^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$" },
+                "revision": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+                "gated": { "type": "boolean" },
+                "files": {
+                    "description": "Required filenames and their sizes in bytes at the pinned revision.",
+                    "type": "object",
+                    "minProperties": 1,
+                    "propertyNames": { "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$" },
+                    "additionalProperties": { "type": "integer", "minimum": 1 }
+                }
+            }
+        },
         "geometry": {
             "type": "object",
             "required": ["tile_px", "mpp"],

@@ -6,9 +6,11 @@ nextflow_workflow {
     tag "subworkflows"
     tag "subworkflows_local"
     tag "subworkflows/tile_embeddings"
+    tag "huggingface/download"
     tag "lazyslide/featureextraction"
 
     test("Run each selected encoder on every sample - stub") {
+        tag "stub"
         options "-stub-run"
 
         when {
@@ -25,7 +27,12 @@ nextflow_workflow {
                 input[1] = channel.fromList(slides).flatMap { meta, _slide, grid ->
                     models.collect { model -> [meta, grid, model, model == 'resnet50' ? [batch_size: 4] : [:]] }
                 }
-                input[2] = 8
+                input[2] = [
+                    requested: models.collectEntries { model -> [model, [model]] },
+                    available: models.reverse().collect { model -> [model, [:], []] },
+                    downloads: [],
+                ]
+                input[3] = 8
                 """
             }
         }

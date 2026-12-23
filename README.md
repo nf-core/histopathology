@@ -43,7 +43,7 @@ nextflow run nf-core/histopathology \
 > [!WARNING]
 > Please provide pipeline parameters via the CLI or Nextflow `-params-file` option. Custom config files including those provided by the `-c` Nextflow option can be used to provide any configuration _**except for parameters**_; see [docs](https://nf-co.re/docs/running/run-pipelines#using-parameter-files).
 
-For more details and further functionality, please refer to the [usage documentation](https://nf-co.re/histopathology/usage) and the [parameter documentation](https://nf-co.re/histopathology/parameters).
+For tile embeddings, you can [reuse pinned model weights](docs/usage.md#reusing-tile-encoder-weights) across slides and runs. See the [usage documentation](https://nf-co.re/histopathology/usage) and the [parameter documentation](https://nf-co.re/histopathology/parameters) for more options.
 
 ## Pipeline output
 

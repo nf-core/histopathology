@@ -6,6 +6,7 @@ keywords:
   - embeddings
   - feature extraction
 components:
+  - huggingface/download
   - lazyslide/featureextraction
 input:
   - ch_slides:
@@ -18,6 +19,9 @@ input:
         One matching grid per slide and model, with inference options.
         Structure: [ val(meta), path(tiles), val(model), val(options) ]
       pattern: "*.tiles.zarr"
+  - model_plan:
+      type: map
+      description: Selected model names, available weight files and pinned revisions to download once for all slides.
   - batch_size:
       type: integer
       description: Number of tiles per inference batch.

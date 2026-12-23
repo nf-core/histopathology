@@ -73,6 +73,11 @@ runs:
           # Save the absolute path of the test.tap file to the output
           echo "tap_file_path=$(realpath test.tap)" >> $GITHUB_OUTPUT
 
+    - name: Verify tile encoder reuse with -resume
+      if: inputs.tags == 'pipeline' && inputs.profile == 'docker' && inputs.shard == '1'
+      shell: bash
+      run: python -m unittest tests/test_model_cache.py
+
     - name: Generate test summary
       if: always()
       shell: bash

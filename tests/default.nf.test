@@ -9,6 +9,7 @@ nextflow_pipeline {
         when {
             params {
                 outdir = "$outputDir"
+                save_model_dir = "${outputDir}-models"
                 segmentation_options = [instanseg: [seed_threshold: 0.45]]
                 tile_embedding_options = [resnet50: [grid: [background_fraction: 0.4], batch_size: 8]]
             }
@@ -16,6 +17,11 @@ nextflow_pipeline {
 
         then {
             assert workflow.success
+            assert workflow.trace.tasks().count { it.name.contains(':HUGGINGFACE_DOWNLOAD (resnet50)') } == 1
+            def model = path('assets/model_requirements.json').json.tile_weights.resnet50
+            def weights = path("${outputDir}-models/resnet50/${model.revision}/model.safetensors")
+            assert java.nio.file.Files.size(weights) == model.files['model.safetensors']
+            assert !new File("${outputDir}/huggingface").exists()
             // Snapshot store paths and check the merged layers separately to avoid recording every Zarr chunk.
             def stable_path = getAllFilesFromDir(
                 params.outdir,
@@ -72,6 +78,7 @@ nextflow_pipeline {
                 assert fragments["${sample}.instanseg.cells.zarr"].attributes.tile_grid.tile_px == 512
                 assert fragments["${sample}.grandqc.zarr"].attributes.tile_grid == [tile_px: 512, mpp: 1.5, overlap: 0.5, background_fraction: 1]
                 def encoder_attrs = fragments["${sample}.resnet50.embeddings.zarr"].attributes
+                assert encoder_attrs.tile_embeddings.source == [repo: model.repo, revision: model.revision]
                 assert encoder_attrs.tile_embeddings.method_options == [batch_size: 8]
                 assert encoder_attrs.tile_grid == [tile_px: 224, mpp: 0.5, overlap: 0, background_fraction: 0.4]
                 assert encoder_attrs.tile_spec.tiles.width == 224
@@ -205,11 +212,42 @@ nextflow_pipeline {
         then {
             assert workflow.success
             assert !workflow.trace.tasks().any { it.name.contains(':TISSUEAGREEMENT (') }
+            assert !workflow.trace.tasks().any { it.name.contains(':HUGGINGFACE_DOWNLOAD (') }
             def tasks = workflow.trace.tasks().collect { it.name.tokenize(':').last() }
             assert tasks.count { it.startsWith('LAZYSLIDE_TILETISSUES (') } == 2
             assert tasks.count { it.startsWith('LAZYSLIDE_TILEQC (') } == 2
             assert tasks.count { it.startsWith('LAZYSLIDE_GRANDQC (') } == 2
             assert !new File("${outputDir}/01_preprocessing/tiles").exists()
+        }
+    }
+
+    test("Prepare each encoder once across slides and implicit PRISM requirements") {
+        tag "stub"
+        options "-stub-run"
+
+        when {
+            params {
+                input = gridSamplesheet(0.25)
+                outdir = "$outputDir"
+                save_model_dir = "${outputDir}-models"
+                segmentation_model = 'none'
+                embedding_model = 'resnet50,virchow'
+                slide_embedding_method = 'prism,mean'
+            }
+        }
+
+        then {
+            assert workflow.success
+            def tasks = workflow.trace.tasks().collect { it.name.tokenize(':').last() }
+            assert tasks.findAll { it.startsWith('HUGGINGFACE_DOWNLOAD') }.sort() == [
+                'HUGGINGFACE_DOWNLOAD (resnet50)', 'HUGGINGFACE_DOWNLOAD (virchow)',
+            ]
+            assert tasks.count { it.startsWith('LAZYSLIDE_FEATUREEXTRACTION (') } == 4
+            assert !new File("${outputDir}/huggingface").exists()
+            // An empty stub revision would block a later download into the same library.
+            ['resnet50', 'virchow'].each { model ->
+                assert !new File("${outputDir}-models/${model}").list()
+            }
         }
     }
 

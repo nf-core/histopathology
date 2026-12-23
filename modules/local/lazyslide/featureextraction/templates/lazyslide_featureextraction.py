@@ -6,7 +6,25 @@ from importlib.metadata import version
 from inspect import Parameter, signature
 from pathlib import Path
 
-os.environ.setdefault("HF_HOME", str(Path(".huggingface").resolve()))
+# LazySlide's named loaders request the default branch. Resolve it to our
+# pinned files in a task-local Hub cache before importing any Hub clients.
+source = json.loads(r"""${source_json}""")
+if source:
+    hub = Path(".huggingface/hub").resolve()
+    repo = hub / ("models--" + source["repo"].replace("/", "--"))
+    (repo / "refs").mkdir(parents=True)
+    (repo / "refs/main").write_text(source["revision"])
+    (repo / "snapshots").mkdir()
+    (repo / "snapshots" / source["revision"]).symlink_to(Path("weights").resolve(), target_is_directory=True)
+    os.environ.update(
+        HF_HOME=str(hub.parent),
+        HF_HUB_CACHE=str(hub),
+        HF_HUB_OFFLINE="1",
+        TRANSFORMERS_OFFLINE="1",
+        HF_HUB_DISABLE_IMPLICIT_TOKEN="1",
+    )
+else:
+    os.environ.setdefault("HF_HOME", str(Path(".huggingface").resolve()))
 os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 os.environ.setdefault("HF_HUB_DISABLE_IMPLICIT_TOKEN", "0")
 os.environ.setdefault("TORCH_HOME", str(Path(".torch").resolve()))
@@ -77,6 +95,8 @@ attrs = {
         "tile_count": tile_count,
     },
 }
+if source:
+    attrs["tile_embeddings"]["source"] = source
 if method_options:
     attrs["tile_embeddings"]["method_options"] = method_options
 spatial_data = SpatialData(shapes=dict(grid.shapes), tables=tables, attrs=attrs)

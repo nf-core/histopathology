@@ -29,6 +29,12 @@ input:
     - model_options:
         type: map
         description: Feature extraction keyword arguments for the selected encoder.
+    - source:
+        type: map
+        description: Pinned repository and revision, or an empty map to use the built-in loader online.
+    - weights:
+        type: file
+        description: Checkpoint and configuration files for the selected revision, or an empty list for online loading.
   - batch_size:
       type: integer
       description: Default number of tiles per inference batch.

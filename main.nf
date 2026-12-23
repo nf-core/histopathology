@@ -17,6 +17,7 @@
 
 include { plan_tile_grids         } from './workflows/model_requirements'
 include { HISTOPATHOLOGY          } from './workflows/histopathology'
+include { plan_tile_weights       } from './subworkflows/local/tile_embeddings'
 include { PIPELINE_INITIALISATION } from './subworkflows/local/utils_nfcore_histopathology_pipeline'
 include { PIPELINE_COMPLETION     } from './subworkflows/local/utils_nfcore_histopathology_pipeline'
 include { readSamplesheet         } from './subworkflows/local/utils_nfcore_histopathology_pipeline'
@@ -34,6 +35,7 @@ workflow NFCORE_HISTOPATHOLOGY {
     take:
     samplesheet // channel: samplesheet read in from --input
     grids       // value: resolved tile grids and per-model inference options
+    model_plan  // value: local weights and missing tile encoder revisions
 
     main:
 
@@ -56,6 +58,7 @@ workflow NFCORE_HISTOPATHOLOGY {
         params.cell_niche_resolution,
         params.cell_features,
         params.cell_region_domain_model?.toString(),
+        model_plan,
         params.embedding_batch_size,
         params.slide_embedding_options,
         params.tissue_domain_resolution,
@@ -110,7 +113,9 @@ workflow {
     )
 
     def requirements = file("${projectDir}/assets/model_requirements.json", checkIfExists: true)
-    def grids = plan_tile_grids(new groovy.json.JsonSlurper().parseText(requirements.text), params)
+    def registry = new groovy.json.JsonSlurper().parseText(requirements.text)
+    def grids = plan_tile_grids(registry, params)
+    def model_plan = plan_tile_weights(grids.tile_encoders.keySet().toList(), registry.tile_weights, params.model_dir, params.offline)
     def slides = readSamplesheet(params.input, params.stain_reference?.toString(), grids.finest_mpp)
 
     //
@@ -119,6 +124,7 @@ workflow {
     NFCORE_HISTOPATHOLOGY (
         channel.fromList(slides),
         grids,
+        model_plan,
     )
     //
     // SUBWORKFLOW: Run completion tasks
