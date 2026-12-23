@@ -1,0 +1,151 @@
+nextflow_process {
+    name "Test SPATIALDATA_QCSUMMARY"
+    script "../main.nf"
+    process "SPATIALDATA_QCSUMMARY"
+
+    tag "modules"
+    tag "modules_local"
+    tag "spatialdata/qcsummary"
+    tag "wsidata/ingest"
+    tag "lazyslide/findtissues"
+    tag "lazyslide/tiletissues"
+    tag "squidpy/normalize"
+
+    test("Summarize tissue agreement and stain changes on reference tiles") {
+        setup {
+            run("WSIDATA_INGEST") {
+                script "../../../wsidata/ingest/main.nf"
+                process {
+                    """
+                    def image = new java.awt.image.BufferedImage(300, 270, java.awt.image.BufferedImage.TYPE_INT_RGB)
+                    def blank = new java.awt.image.BufferedImage(240, 180, java.awt.image.BufferedImage.TYPE_INT_RGB)
+                    def graphics = blank.createGraphics()
+                    graphics.setColor(java.awt.Color.WHITE)
+                    graphics.fillRect(0, 0, blank.width, blank.height)
+                    graphics.dispose()
+                    (0..<image.height).each { y ->
+                        (0..<image.width).each { x ->
+                            def color = (x > 30 && x < 269 && y > 30 && y < 239)
+                                ? new java.awt.Color(140 + (x + y * 3) % 90, 20 + (x * 4 + y) % 110, 120 + (x * 3 + y * 7) % 90)
+                                : java.awt.Color.WHITE
+                            image.setRGB(x, y, color.getRGB())
+                        }
+                    }
+                    def tissue_path = java.nio.file.Files.createTempFile('squidpy-tissue', '.tif')
+                    def blank_path = java.nio.file.Files.createTempFile('squidpy-blank', '.tif')
+                    assert javax.imageio.ImageIO.write(image, 'tiff', tissue_path.toFile())
+                    assert javax.imageio.ImageIO.write(blank, 'tiff', blank_path.toFile())
+                    input[0] = channel.of(
+                        [[id: 'tissue'], tissue_path, [], 0.5],
+                        [[id: 'blank'], blank_path, [], 0.5],
+                    )
+                    """
+                }
+            }
+            run("LAZYSLIDE_FINDTISSUES") {
+                script "../../../lazyslide/findtissues/main.nf"
+                process {
+                    """
+                    def samples = WSIDATA_INGEST.out.slide
+                        .combine(channel.of('otsu', 'entropy'))
+                        .multiMap { meta, slide, method ->
+                            data: tuple(meta, slide)
+                            settings: method
+                        }
+                    input[0] = samples.data
+                    input[1] = samples.settings
+                    """
+                }
+            }
+            run("LAZYSLIDE_TILETISSUES") {
+                script "../../../lazyslide/tiletissues/main.nf"
+                process {
+                    """
+                    def masks = LAZYSLIDE_FINDTISSUES.out.mask
+                        .filter { meta, mask, method -> method == 'otsu' }
+                        .map { meta, mask, method -> [meta, mask] }
+                    input[0] = WSIDATA_INGEST.out.slide.join(masks)
+                    input[1] = [[tile_px: 64, mpp: 0.5, overlap: 0.25, background_fraction: 0.3]]
+                    """
+                }
+            }
+            run("SQUIDPY_NORMALIZE") {
+                script "../../../squidpy/normalize/main.nf"
+                process {
+                    """
+                    def reference = java.nio.file.Files.createTempFile('stain-fit', '.json')
+                    reference.toFile().text = '{"reference_sample":"reference","fit":{"method":"reinhard","mu":[8.5,0.2,0.1],"sigma":[0.25,0.08,0.06]}}'
+                    def masks = LAZYSLIDE_FINDTISSUES.out.mask
+                        .filter { meta, mask, method -> method == 'otsu' }
+                        .map { meta, mask, method -> [meta, mask] }
+                    input[0] = WSIDATA_INGEST.out.slide.join(masks)
+                    input[1] = reference
+                    input[2] = 'reinhard'
+                    input[3] = false
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                def tiles = LAZYSLIDE_TILETISSUES.out.tiles.map { meta, store, grid -> [meta, store] }
+                input[0] = LAZYSLIDE_FINDTISSUES.out.qc_mask.groupTuple()
+                    .join(WSIDATA_INGEST.out.slide)
+                    .join(SQUIDPY_NORMALIZE.out.slide)
+                    .join(tiles)
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            assert process.out.multiqc_files.collect { meta, files -> meta.id }.sort() == ['blank', 'tissue']
+            def reports = process.out.multiqc_files.collectMany { meta, files -> files }.collectEntries { file ->
+                [(path(file).fileName.toString()): path(file).json]
+            }
+            assert reports.values().every { it.plot_type in ['boxplot', 'table'] }
+            def blank = reports['blank.tissue_metrics_mqc.json'].data
+            assert blank.size() == 2
+            assert blank.values().every { row ->
+                row.Regions == 0 && row.Holes == 0 && row['Tissue (%)'] == 0 && Math.abs(row['Non-tissue (mm²)'] - 0.0108) < 1e-8
+            }
+            assert reports['blank.tissue_agreement_mqc.json'].data['blank · entropy vs otsu'].Dice == 1
+            def tissue = reports['tissue.tissue_metrics_mqc.json'].data['tissue · otsu']
+            assert tissue.Regions > 0 && tissue['Tissue (%)'] > 0 && tissue['Tissue (%)'] < 100
+            assert Math.abs(tissue['Tissue (mm²)'] + tissue['Non-tissue (mm²)'] - 0.02025) < 1e-8
+            def dice = reports['tissue.tissue_agreement_mqc.json'].data['tissue · entropy vs otsu'].Dice
+            assert dice >= 0 && dice <= 1
+            assert reports['blank.normalization_slide_mqc.json'].data.blank.Applied == 0
+            assert !reports.containsKey('blank.normalization_tiles_mqc.json')
+            def slide = reports['tissue.normalization_slide_mqc.json'].data.tissue
+            assert slide.Applied == 1 && slide.Tiles > 0 && slide['Mean absolute RGB change'] > 0
+            def stats = reports['tissue.normalization_tiles_mqc.json'].data.tissue
+            assert stats.min <= stats.q1 && stats.q1 <= stats.median && stats.median <= stats.q3 && stats.q3 <= stats.max
+            assert snapshot(reports.keySet().sort()).match()
+        }
+    }
+
+    test("Stage only QC inputs when stain normalization is disabled") {
+        tag "stub"
+        options "-stub-run"
+
+        when {
+            process {
+                """
+                def mask = java.nio.file.Files.createTempFile('sample-mask', '.npz')
+                def scores = java.nio.file.Files.createTempDirectory('sample-tileqc')
+                input[0] = [[id: 'sample'], [mask, scores], [], [], []]
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            def (meta, files) = process.out.multiqc_files[0]
+            assert meta.id == 'sample'
+            assert files.collect { path(it).fileName.toString() } == ['sample.tissue_metrics_mqc.json']
+        }
+    }
+}

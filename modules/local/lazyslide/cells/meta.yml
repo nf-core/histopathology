@@ -43,16 +43,11 @@ output:
           type: directory
           description: SpatialData store with instance polygons, class labels where supported, and segmentation metadata.
           pattern: "*.cells.zarr"
-  multiqc_files:
-    - "${prefix}.${model}.cells_mqc.json":
+  previews:
+    - "${prefix}.${model}.*.jpg":
         type: file
-        description: Instance mask overlay on a crop from the original slide.
-        pattern: "*_mqc.json"
-  cell_types_multiqc:
-    - "${prefix}.${model}.cell_types_mqc.json":
-        type: file
-        description: Class-colored mask overlay on the original slide for models that return cell-type labels.
-        pattern: "*.cell_types_mqc.json"
+        description: Segmentation crop and optional cell-type overlay for detected instances.
+        pattern: "*.jpg"
   versions:
     - versions.yml:
         type: file

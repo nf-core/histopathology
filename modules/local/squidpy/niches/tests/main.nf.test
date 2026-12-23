@@ -30,6 +30,10 @@ nextflow_process {
             def plots = process.out.multiqc_files.flatten().collect { path(it).fileName.toString() }.sort()
             assert stores.size() == 2
             assert plots.size() == 4
+            def previews = process.out.previews.flatten().collect { path(it).fileName.toString() }
+            assert previews.size() == 4
+            assert previews.count { it.endsWith('.cell_niches.jpg') } == 2
+            assert previews.count { it.endsWith('.cell_niches.1.x0.y0.jpg') } == 2
             assert snapshot(stores, plots).match()
         }
     }

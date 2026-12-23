@@ -1,0 +1,20 @@
+{
+    "Summarize tissue agreement and stain changes on reference tiles": {
+        "content": [
+            [
+                "blank.normalization_slide_mqc.json",
+                "blank.tissue_agreement_mqc.json",
+                "blank.tissue_metrics_mqc.json",
+                "tissue.normalization_slide_mqc.json",
+                "tissue.normalization_tiles_mqc.json",
+                "tissue.tissue_agreement_mqc.json",
+                "tissue.tissue_metrics_mqc.json"
+            ]
+        ],
+        "timestamp": "2026-12-23T16:20:25.572997",
+        "meta": {
+            "nf-test": "0.9.4",
+            "nextflow": "26.10.7"
+        }
+    }
+}

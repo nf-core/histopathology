@@ -23,6 +23,7 @@ process SQUIDPY_NICHES {
     output:
     tuple val(meta), path("${prefix}.cell_niches.zarr"), emit: niches
     path "${prefix}.cell_niches.*_mqc.json", arity: '1..2', emit: multiqc_files
+    path "${prefix}.cell_niches*.jpg", emit: previews, optional: true
     path "versions.yml", emit: versions, topic: versions
 
     when:
@@ -32,7 +33,7 @@ process SQUIDPY_NICHES {
     prefix = task.ext.prefix ?: instances.name.replaceFirst(/(\.cells)?\.zarr$/, '')
     radius = radius_um.toString().toDouble()
     leiden_resolution = resolution.toString().toDouble()
-    if (!(prefix ==~ /[A-Za-z0-9_][A-Za-z0-9_.-]*/) || !([radius, leiden_resolution].every { value -> Double.isFinite(value) && value > 0 })) {
+    if (!(prefix ==~ /[A-Za-z0-9_][A-Za-z0-9_.-]*/) || !([radius, leiden_resolution].every { value -> Float.isFinite(value) && value > 0 })) {
         error('Spatial cell niches require a safe output prefix, positive radius, and positive resolution.')
     }
     template('squidpy_niches.py')
@@ -41,6 +42,7 @@ process SQUIDPY_NICHES {
     prefix = task.ext.prefix ?: instances.name.replaceFirst(/(\.cells)?\.zarr$/, '')
     """
     mkdir '${prefix}.cell_niches.zarr'
+    touch '${prefix}.cell_niches.jpg' '${prefix}.cell_niches.1.x0.y0.jpg'
     echo '{}' > '${prefix}.cell_niches.overview_mqc.json'
     echo '{}' > '${prefix}.cell_niches.composition_mqc.json'
     echo '{}' > versions.yml

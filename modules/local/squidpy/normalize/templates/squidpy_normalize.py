@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 
-import base64
 import json
 from dataclasses import asdict
-from html import escape
 from importlib.metadata import version
-from io import BytesIO
 from math import ceil
 from pathlib import Path
 
@@ -45,35 +42,6 @@ def thumbnail(image):
         .transpose("y", "x", "c")
         .data.compute()
     )
-
-
-def write_multiqc(
-    filename, *, kind, section, description, sample, figure=None, note=""
-):
-    html = ""
-    if figure is not None:
-        output = BytesIO()
-        figure.savefig(
-            output, format="jpeg", dpi=110, pil_kwargs={"quality": 85, "optimize": True}
-        )
-        image = base64.b64encode(output.getvalue()).decode("ascii")
-        alt = escape(f"{section} for {sample}", quote=True)
-        html = (
-            '<div class="mqc-custom-content-image">'
-            f'<img src="data:image/jpeg;base64,{image}" alt="{alt}" /></div>'
-        )
-    if note:
-        html += f"<p>{escape(note)}</p>"
-    payload = {
-        "id": Path(filename).stem.removesuffix("_mqc"),
-        "parent_id": f"histopathology_{kind}",
-        "parent_name": section,
-        "parent_description": description,
-        "section_name": sample,
-        "plot_type": "image" if figure is not None else "html",
-        "data": html,
-    }
-    Path(filename).write_text(json.dumps(payload), encoding="utf-8")
 
 
 IMAGE = "wsi"
@@ -145,17 +113,7 @@ with dask.config.set(scheduler="threads", num_workers=int("${task.cpus}")):
             ax.imshow(preview)
             ax.set_title(title)
             ax.set_axis_off()
-        write_multiqc(
-            f"{prefix}.normalized_mqc.json",
-            kind="normalization",
-            section="Stain normalization",
-            description="Matched thumbnails before and after stain normalization.",
-            sample="${sample_id}",
-            figure=figure,
-            note=""
-            if has_tissue
-            else "Normalization skipped because no tissue was detected.",
-        )
+        figure.savefig(f"{prefix}.normalized.jpg", dpi=110, pil_kwargs={"quality": 85, "optimize": True})
 
 versions = {name: version(name) for name in ("matplotlib", "squidpy", "spatialdata")}
 Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))

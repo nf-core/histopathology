@@ -26,6 +26,7 @@ nextflow_process {
             assert process.success
             def (meta, store) = process.out.artifacts[0]
             assert meta.id == 'sample'
+            assert path(process.out.previews[0]).fileName.toString() == 'sample.grandqc.jpg'
             assert snapshot(path(store).fileName.toString()).match()
         }
     }

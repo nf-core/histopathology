@@ -2,7 +2,7 @@
 
 ## Output directories
 
-Paths are relative to `--outdir`. Set `--save_intermediates` to publish the stores in `01_preprocessing/`, `02_quality_control/`, and `05_embeddings/tiles/`. Nextflow still writes these stores to its work directory for use during the run. If you reuse an output directory, files from earlier runs remain in their original locations.
+Paths are relative to `--outdir`. The report and slide previews are published by default. Set `--save_intermediates` to also publish the stores in `01_preprocessing/`, `02_quality_control/`, and `05_embeddings/tiles/`. Nextflow still writes these stores to its work directory for use during the run. If you reuse an output directory, files from earlier runs remain in their original locations.
 
 | Directory                             | Contents                                                                       |
 | ------------------------------------- | ------------------------------------------------------------------------------ |
@@ -10,6 +10,7 @@ Paths are relative to `--outdir`. Set `--save_intermediates` to publish the stor
 | `01_preprocessing/tissue_masks/`      | Tissue masks for each selected method                                          |
 | `01_preprocessing/normalized_slides/` | Stain-normalized slides                                                        |
 | `01_preprocessing/tiles/`             | Reference grids for tile QC and QuPath                                         |
+| `02_quality_control/previews/`        | JPEG overlays, score maps, and detail crops for visual review                  |
 | `02_quality_control/slides/`          | GrandQC artifact maps                                                          |
 | `02_quality_control/tiles/`           | Image metrics, FocusLiteNN, and PathProfilerQC scores                          |
 | `03_segmentation/`                    | Segmented nuclei or cells and agreement scores                                 |
@@ -66,26 +67,24 @@ Each slide includes the polygons from every selected segmentation model, tissue 
 
 </details>
 
-[MultiQC](http://multiqc.info) is a visualization tool that generates a single HTML report summarising all samples in your project. Most of the pipeline QC results are visualised in the report and further statistics are available in the report data directory.
+Use the [MultiQC](https://multiqc.info) report to compare slides and spot outliers. The report groups results by metric across slides. The tables and boxplot statistics are also available as text files and in `multiqc_data/multiqc_data.json`.
 
-The report includes these views for each slide.
+- **Tissue masks** report tissue and non-tissue area in mm², tissue coverage as a percentage of the whole slide, and counts of distinct regions and holes for each method. Areas scale the detection grid to the calibrated slide dimensions. Diagonally touching tissue pixels form one region. Holes are enclosed background regions connected along pixel edges.
+- **Pairwise tissue agreement** reports the Dice coefficient for each pair of methods on the same slide. A score of 0 means no overlap and 1 means identical masks. Two empty masks score 1.
+- **GrandQC artifacts** reports the area in mm² and percentage of the full slide covered by folds, dark spots and foreign objects, pen markings, edges and air bubbles, and out-of-focus regions. Overlaps within a class count once. Check the number of evaluated tiles. Zero tiles means GrandQC could not assess the slide.
+- **Tile QC** reports tile counts and boxplots for brightness, contrast, sharpness, saturation, and FocusLiteNN focus.
+- **PathProfilerQC** shows boxplots for diagnostic quality, visual cleanliness, staining issues, focus issues, tissue folding, and miscellaneous artifacts.
+- **Stain normalization** reports the mean absolute change in RGB channel values (0–255) across all full-resolution pixels, including unchanged background. The boxplot shows the same measure for each reference tile. Overlapping tiles each contribute one value. Slides without tissue show `Applied = 0` and have no change estimate.
 
-- **Tissue masks** show a semi-transparent overlay on the original slide for each selected tissue method. With `--save_intermediates`, find the masks at `01_preprocessing/tissue_masks/<sample>.<method>.tissue.zarr`. When Otsu is the only method, the filename is `<sample>.tissue.zarr`.
-- **Slide QC** overlays GrandQC artifact classes on the original slide.
-- **Tile QC** displays spatial score maps for the image metrics, FocusLiteNN, and PathProfilerQC. Each map uses its observed score range and averages scores where tiles overlap.
-- **Stain normalization** shows matching original and normalized slide thumbnails when normalization runs.
-- **Segmentation masks** show semi-transparent cell or nucleus masks on a crop of the original slide for each selected model. Each crop centers on a detected instance.
-- **Cell type segmentation** shows the same crop with instances colored by predicted class when the model returns cell-type labels.
-- **Cell-type composition and density** shows a sortable metrics table and stacked bars of class proportions for each slide and model.
-- **Cell-type neighborhood enrichment** shows one heatmap per slide and model when neighborhood analysis returns defined scores.
-- **Spatial cell niches** shows a niche map over the original slide, representative crops, and an interactive heatmap of the cell-type composition around each niche's members.
-- **Tissue domains** shows a semi-transparent overlay of tile clusters on the original slide for each selected tile encoder.
-- **Tissue regions** overlays the region polygons from the selected domain map on the original slide.
-- **Cell and nucleus features** shows interactive morphology box plots and a sortable composition table when tissue regions are available.
-- **CytoFormer previews** appear in **Cell type segmentation** when `--cytoformer_organ` is set. Each preview identifies the source segmenter and organ head.
-- **Segmentation agreement** appears when two or more segmentation methods run. Switch metric tabs and hover over the interactive heatmaps to compare scores on a fixed 0–1 scale. Each heatmap uses the same hierarchical order based on instance F1. Methods without detections appear last.
+Each tile boxplot uses finite scores only. The box shows the first quartile, median, and third quartile. Whiskers extend to the minimum and maximum. A slide with no finite scores for a metric has no box for that metric.
 
-The report embeds thumbnails and detail crops. Set `--save_intermediates` to access full-resolution slide images, tissue masks, and QC scores in `--outdir`.
+When enabled, downstream analyses add segmentation agreement heatmaps, cell-type composition and density, neighborhood enrichment, niche counts and composition, tissue region counts and area, and cell morphology and regional composition. Tissue domain maps are available separately.
+
+### Slide previews
+
+Open `02_quality_control/previews/` to inspect individual slides. Filenames start with the sample ID and identify the method or model. For example, `<sample>.otsu.tissue.jpg` shows the Otsu mask, `<sample>.grandqc.jpg` shows artifact locations, and `<sample>.tileqc.jpg` shows spatial score maps. Each map uses its observed range and averages scores where tiles overlap.
+
+Optional stages add paired original and normalized thumbnails, segmentation and cell-type crops, CytoFormer predictions, niche maps and representative crops, and tissue domain and region overlays. Stages that need detections or finite scores omit their previews when none are available. Previews are published independently of `--save_intermediates`.
 
 ### CytoFormer cell types
 
@@ -107,7 +106,7 @@ The graph uses classified instance centroids in microns. The CSV records when a 
 
 Find one SpatialData store per slide and cell-typing method at `04_cell_types/<sample>.<model>.cell_niches.zarr`. CytoFormer filenames include `.cytoformer` after the segmentation model. The store preserves the original polygons. The linked `cell_niches` table contains one row per classified instance. It records the predicted cell type, niche, and number of classified neighbors. Each column in `X` gives the proportion of neighbors of one cell type. Instance centroids in `obsm["spatial"]` use level-0 slide pixels.
 
-Instances without classified neighbors have an unassigned niche and a zero profile. Slides without classified instances have no niche table. MultiQC reports when no niches can be assigned. Niche labels and colors are fitted independently for each slide and cell-typing method. Each representative crop centers on the instance with the closest profile to its niche's mean profile.
+Instances without classified neighbors have an unassigned niche and a zero profile. Slides without classified instances have no niche table. The MultiQC table shows zero assigned instances when no niches can be formed. Niche labels and colors are fitted independently for each slide and cell-typing method. Each representative crop centers on the instance with the closest profile to its niche's mean profile.
 
 ### Segmentation agreement
 
@@ -127,7 +126,7 @@ Find one AnnData file per slide, tile encoder, and aggregation method in `05_emb
 
 Find one SpatialData store per slide and tile encoder at `06_tissue_mapping/domains/<sample>.<tile_encoder>.tissue_domains.zarr`. Each tile polygon keeps its original `tile_id` and has a `domain` label. The `tissue_domains` metadata records the clustering resolution and the number of tiles and domains.
 
-The pipeline smooths tile embeddings over neighboring grid positions in the same tissue piece and clusters the smoothed features with LazySlide. Domain labels and colors are assigned independently for each slide and encoder. Slides without eligible tiles produce an empty store and a note in MultiQC.
+The pipeline smooths tile embeddings over neighboring grid positions in the same tissue piece and clusters the smoothed features with LazySlide. Domain labels and colors are assigned independently for each slide and encoder. Slides without eligible tiles produce an empty store and no preview.
 
 ### Tissue regions and cell features
 

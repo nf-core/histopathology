@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 
-import base64
 import json
 import os
-from html import escape
 from importlib.metadata import version
-from io import BytesIO
 from pathlib import Path
 
 os.environ.setdefault("HF_HOME", str(Path(".huggingface").resolve()))
@@ -177,32 +174,7 @@ def plot_classes(wsi, instances, classes):
     ax.set(xlim=(x, x + width), ylim=(y + height, y))
     ax.set_axis_off()
 
-    output = BytesIO()
-    figure.savefig(output, format="jpeg", dpi=110, pil_kwargs={"quality": 85})
-    return base64.b64encode(output.getvalue()).decode("ascii")
-
-
-def write_multiqc(prefix, sample, source_model, organ, count, image=None):
-    name = f"{sample} · {source_model} · CytoFormer ({organ})"
-    if image is None:
-        html = "<p>No instances detected.</p>"
-    else:
-        alt = escape(f"CytoFormer cell types for {name}", quote=True)
-        html = (
-            '<div class="mqc-custom-content-image">'
-            f'<img src="data:image/jpeg;base64,{image}" alt="{alt}" /></div>'
-            f"<p>{count:,} classified instances slide-wide.</p>"
-        )
-    payload = {
-        "id": f"{prefix}.cytoformer",
-        "parent_id": "histopathology_cell_types",
-        "parent_name": "Cell type segmentation",
-        "parent_description": "Instance masks colored by predicted cell type on crops of the original slides.",
-        "section_name": name,
-        "plot_type": "image" if image is not None else "html",
-        "data": html,
-    }
-    Path(f"{prefix}.cytoformer_mqc.json").write_text(json.dumps(payload), encoding="utf-8")
+    return figure
 
 
 def main():
@@ -216,12 +188,10 @@ def main():
     prefix = "${prefix}"
     organ = "${organ}"
     segmentation = read_zarr("${instances}")
-    source_model = segmentation.attrs["segmentation"]["model"]
     shape_key = "nuclei" if "nuclei" in segmentation.shapes else "cells"
     instances = segmentation.shapes.get(shape_key)
     count = len(instances) if instances is not None else 0
     device = torch.device("${task.accelerator ? 'cuda' : 'cpu'}")
-    image = None
 
     if count:
         if device.type == "cuda" and not torch.cuda.is_available():
@@ -229,7 +199,8 @@ def main():
         torch.set_num_threads(int("${task.cpus}"))
         wsi = open_wsi(read_zarr("original.zarr"), image_key="wsi")
         classes = classify(instances, wsi, organ, device, batch_size=batch_size)
-        image = plot_classes(wsi, instances, classes)
+        figure = plot_classes(wsi, instances, classes)
+        figure.savefig(f"{prefix}.cytoformer.jpg", dpi=110, pil_kwargs={"quality": 85, "optimize": True})
 
     segmentation.attrs["cell_typing"] = {
         "model": "cytoformer",
@@ -250,7 +221,6 @@ def main():
         # SpatialData requires a local group handle for the GeoParquet sidecar.
         write_shapes(output_shapes, zarr.open_group(output_path / shape_path, mode="r+"))
     zarr.consolidate_metadata(zarr_store)
-    write_multiqc(prefix, "${meta.id}", source_model, organ, count, image)
     versions = {
         "CytoFormer": MODEL_REVISION,
         **{

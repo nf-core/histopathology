@@ -42,8 +42,13 @@ output:
   multiqc_files:
     - "${prefix}.${tile_model}.tissue_regions_mqc.json":
         type: file
-        description: Tissue region overlay on the original slide and summary of its area.
+        description: Region counts and tissue areas by slide and encoder.
         pattern: "*.tissue_regions_mqc.json"
+  previews:
+    - "${prefix}.${tile_model}.tissue_regions.jpg":
+        type: file
+        description: Tissue region polygons overlaid on the original slide.
+        pattern: "*.jpg"
   versions:
     - versions.yml:
         type: file

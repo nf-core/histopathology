@@ -21,17 +21,9 @@
 
 ## Introduction
 
-**nf-core/histopathology** is a bioinformatics pipeline that ...
-
-<!-- TODO nf-core:
-   Complete this sentence with a 2-3 sentence summary of what types of data the pipeline ingests, a brief overview of the
-   major pipeline sections and the types of output it produces. You're giving an overview to someone new
-   to nf-core here, in 15-20 seconds. For an example, see https://github.com/nf-core/rnaseq/blob/master/README.md#introduction
--->
+**nf-core/histopathology** processes whole-slide images to detect tissue, assess slide and tile quality, and optionally segment cells and extract embeddings. Compare slides in the [MultiQC report](docs/output.md#multiqc), inspect individual [JPEG previews](docs/output.md#slide-previews), and explore the results in a [WSIData store](docs/output.md#per-slide-wsidata) for each slide.
 
 ![nf-core/histopathology metro map](docs/images/metro_map.svg)
-
-<!-- TODO nf-core: Fill in short bullet-pointed list of the default steps in the pipeline -->2. Present QC for raw reads ([`MultiQC`](http://multiqc.info/))
 
 ## Usage
 

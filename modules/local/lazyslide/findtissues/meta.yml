@@ -35,11 +35,19 @@ output:
       - method:
           type: string
           description: Method used to generate the mask.
-  multiqc_files:
-    - "${mask_prefix}.tissue_mqc.json":
+  qc_mask:
+    - - meta:
+          type: map
+          description: Slide metadata containing the sample identifier.
+      - "${mask_prefix}.tissue.npz":
+          type: file
+          description: Binary mask on the detection grid, method, pixel calibration and slide dimensions.
+          pattern: "*.tissue.npz"
+  previews:
+    - "${mask_prefix}.tissue.jpg":
         type: file
-        description: Tissue mask overlay on the original slide.
-        pattern: "*_mqc.json"
+        description: Tissue mask overlaid on the original slide.
+        pattern: "*.jpg"
   versions:
     - versions.yml:
         type: file

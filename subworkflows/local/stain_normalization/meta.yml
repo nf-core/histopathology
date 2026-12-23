@@ -27,10 +27,10 @@ output:
         Normalized WSIData stores with reference provenance in the attributes.
         Structure: [ val(meta), path(slide) ]
       pattern: "*.normalized.zarr"
-  - multiqc_files:
+  - previews:
       type: file
-      description: Per-module MultiQC custom content.
-      pattern: "*_mqc.json"
+      description: JPEG previews for visual inspection.
+      pattern: "*.jpg"
 
 authors:
   - "@nictru"

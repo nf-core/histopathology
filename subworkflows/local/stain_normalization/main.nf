@@ -21,6 +21,6 @@ workflow STAIN_NORMALIZATION {
     SQUIDPY_NORMALIZE(ch_slides, fitted_reference, method, false)
 
     emit:
-    slides = SQUIDPY_NORMALIZE.out.slide // channel: [ val(meta), path(slide) ]
-    multiqc_files = SQUIDPY_NORMALIZE.out.multiqc_files // channel: [ path(multiqc_file) ]
+    slides   = SQUIDPY_NORMALIZE.out.slide    // channel: [ val(meta), path(slide) ]
+    previews = SQUIDPY_NORMALIZE.out.previews // channel: [ path(preview) ]
 }

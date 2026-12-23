@@ -9,20 +9,16 @@ report_section_order:
     order: 1004
   histopathology_tile_qc:
     order: 1003
-  histopathology_normalization:
+  histopathology_pathprofilerqc:
     order: 1002
-  histopathology_segmentation:
+  histopathology_normalization:
     order: 1001
-  histopathology_cell_types:
-    order: 1000
   histopathology_segmentation_agreement:
     order: 999
   histopathology_cell_type_composition:
     order: 998
   histopathology_cell_neighborhoods:
     order: 997
-  histopathology_tissue_domains:
-    order: 996
   histopathology_cell_niches:
     order: 995
   histopathology_tissue_regions:

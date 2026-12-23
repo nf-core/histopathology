@@ -31,10 +31,29 @@ nextflow_pipeline {
             def stable_content = getAllFilesFromDir(params.outdir, ignoreFile: 'tests/.nftignore')
 
             def report = path("$outputDir/08_multiqc/multiqc_report.html").text
-            def report_sections = ['tissue', 'slide_qc', 'tile_qc', 'segmentation', 'cell_type_composition']
+            def report_sections = ['tissue', 'slide_qc', 'tile_qc', 'cell_type_composition']
             assert report_sections.every { section -> report.contains("id=\"histopathology_${section}\"") }
 
+            assert !report.contains('class="mqc-custom-content-image"')
+            assert !report.contains('id="histopathology_tissue_domains"')
+            def metrics = path("$outputDir/08_multiqc/multiqc_data/multiqc_data.json").json.report_saved_raw_data
+            def masks = metrics.multiqc_histopathology_tissue_metrics_plot
+            def areas = metrics.multiqc_histopathology_slide_qc_areas_plot
+            assert masks.size() == 2 && areas.size() == 2
+            ['brightness', 'contrast', 'sharpness', 'saturation'].each { metric ->
+                def scores = metrics["multiqc_histopathology_tile_qc_${metric}_plot"]
+                assert scores.keySet().sort() == ['sample-1', 'sample-2']
+                assert scores.values().every { it.min <= it.q1 && it.q1 <= it.median && it.median <= it.q3 && it.q3 <= it.max }
+            }
+
             def fragment_names = ['sample-1', 'sample-2'].collectMany { sample ->
+                assert masks["${sample} · otsu"]['Tissue (%)'] > 0
+                assert areas[sample]['Fold (%)'] >= 0 && areas[sample]['Fold (%)'] <= 100
+                assert areas[sample]['Out of Focus (mm²)'] >= 0
+                ['otsu.tissue', 'tileqc', 'grandqc', 'instanseg.cells'].each { stage ->
+                    def preview = path("$outputDir/02_quality_control/previews/${sample}.${stage}.jpg")
+                    assert javax.imageio.ImageIO.read(preview.toFile()).width > 0
+                }
                 def slide = "$outputDir/10_wsidata/${sample}.zarr"
                 def fragments = path("$slide/zarr.json").json.attributes.pipeline_outputs
                 assert fragments.keySet().every { name -> name.startsWith("${sample}.") }
@@ -122,6 +141,39 @@ nextflow_pipeline {
             assert log.contains('require slides at 0.25 µm/px or finer')
             assert ['first', 'second'].every { id -> log.contains("${id} (0.5 µm/px)") }
             assert workflow.trace.tasks().isEmpty()
+        }
+    }
+
+    test("Publish optional overlays separately and summarize each slide once") {
+        tag "stub"
+        options "-stub-run"
+
+        when {
+            params {
+                input = gridSamplesheet(0.25)
+                outdir = "$outputDir"
+                tissue_segmentation_method = 'otsu,entropy'
+                stain_reference = 'first'
+                segmentation_model = 'classpose'
+                cell_niche_radius_um = 30
+                embedding_model = 'resnet50'
+                tissue_domain_resolution = 0.5
+                cell_region_domain_model = 'resnet50'
+                cell_features = true
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert workflow.trace.tasks().count { it.name.contains(':SPATIALDATA_QCSUMMARY (') } == 2
+            def previews = new File("${outputDir}/02_quality_control/previews").list().sort()
+            def stages = [
+                'otsu.tissue', 'entropy.tissue', 'tileqc', 'grandqc', 'normalized',
+                'classpose.cells', 'classpose.cell_types', 'classpose.cell_niches',
+                'classpose.cell_niches.1.x0.y0', 'resnet50.tissue_domains', 'resnet50.tissue_regions',
+            ]
+            assert previews == ['first', 'second'].collectMany { sample -> stages.collect { sample + '.' + it + '.jpg' } }.sort()
+            assert !new File("${outputDir}/01_preprocessing").exists()
         }
     }
 

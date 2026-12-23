@@ -7,7 +7,7 @@ nextflow_process {
     tag "modules_local"
     tag "cytoformer/classify"
 
-    test("Emit separate cell typing stores and MultiQC previews per segmentation model") {
+    test("Emit separate cell typing stores and JPEG previews per segmentation model") {
         options "-stub"
 
         setup {
@@ -50,7 +50,7 @@ nextflow_process {
         then {
             assert process.success
             def stores = process.out.cell_types.collect { meta, store -> [meta.id, path(store).fileName.toString()] }.sort { it[1] }
-            def previews = process.out.multiqc_files.collect { path(it).fileName.toString() }.sort()
+            def previews = process.out.previews.collect { path(it).fileName.toString() }.sort()
             assert stores.size() == 2
             assert previews.size() == 2
             assert snapshot(stores, previews).match()

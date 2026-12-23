@@ -51,11 +51,11 @@ output:
           type: directory
           description: Normalized WSIData store with fitted reference provenance in its attributes.
           pattern: "*.normalized.zarr"
-  multiqc_files:
-    - "${prefix}.normalized_mqc.json":
+  previews:
+    - "${prefix}.normalized.jpg":
         type: file
-        description: Original and normalized slide comparison.
-        pattern: "*_mqc.json"
+        description: Matched original and normalized slide thumbnails.
+        pattern: "*.jpg"
   versions:
     - "versions.yml":
         type: file

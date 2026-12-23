@@ -37,11 +37,11 @@ output:
           type: directory
           description: SpatialData store with the original tile shapes and QC scores for the selected method.
           pattern: "*.{tileqc,focuslitenn,pathprofilerqc}.zarr"
-  multiqc_files:
-    - "${prefix}.${method}_mqc.json":
+  previews:
+    - "${prefix}.${method}.jpg":
         type: file
-        description: Spatial maps of tile scores.
-        pattern: "*_mqc.json"
+        description: Spatial maps of finite tile scores.
+        pattern: "*.jpg"
   versions:
     - versions.yml:
         type: file

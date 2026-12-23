@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 
-import base64
 import json
 import os
-from html import escape
 from importlib.metadata import version
-from io import BytesIO
 from math import ceil
 from pathlib import Path
 
@@ -33,35 +30,6 @@ from zarr.storage import FsspecStore
 matplotlib.use("Agg")
 
 REPORT_EDGE = 640
-
-
-def write_multiqc(
-    filename, *, kind, section, description, sample, figure=None, note=""
-):
-    html = ""
-    if figure is not None:
-        output = BytesIO()
-        figure.savefig(
-            output, format="jpeg", dpi=110, pil_kwargs={"quality": 85, "optimize": True}
-        )
-        image = base64.b64encode(output.getvalue()).decode("ascii")
-        alt = escape(f"{section} for {sample}", quote=True)
-        html = (
-            '<div class="mqc-custom-content-image">'
-            f'<img src="data:image/jpeg;base64,{image}" alt="{alt}" /></div>'
-        )
-    if note:
-        html += f"<p>{escape(note)}</p>"
-    payload = {
-        "id": Path(filename).stem.removesuffix("_mqc"),
-        "parent_id": f"histopathology_{kind}",
-        "parent_name": section,
-        "parent_description": description,
-        "section_name": sample,
-        "plot_type": "image" if figure is not None else "html",
-        "data": html,
-    }
-    Path(filename).write_text(json.dumps(payload), encoding="utf-8")
 
 
 IMAGE = "wsi"
@@ -227,15 +195,15 @@ ax.imshow(
     interpolation="nearest",
 )
 ax.set_axis_off()
-write_multiqc(
-    "${mask_prefix}.tissue_mqc.json",
-    kind="tissue",
-    section="Tissue masks",
-    description="Tissue segmentation masks overlaid on the original slides.",
-    sample="${meta.id}" + f" · {method}",
-    figure=figure,
-    note="" if mask.any() else "No tissue detected.",
+# Keep the original detection grid for topology and cross-method agreement.
+np.savez_compressed(
+    "${mask_prefix}.tissue.npz",
+    method=method,
+    mask=mask,
+    mpp=slide.attrs["ingestion"]["mpp"],
+    slide_shape=(levels[0].sizes["y"], levels[0].sizes["x"]),
 )
+figure.savefig("${mask_prefix}.tissue.jpg", dpi=110, pil_kwargs={"quality": 85, "optimize": True})
 
 packages = ["lazyslide", "matplotlib", "spatialdata", "wsidata"]
 if method not in ("otsu", "entropy"):

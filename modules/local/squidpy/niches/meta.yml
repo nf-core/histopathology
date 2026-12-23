@@ -41,8 +41,13 @@ output:
   multiqc_files:
     - "${prefix}.cell_niches.*_mqc.json":
         type: file
-        description: MultiQC slide overlay and representative crops, plus a native composition heatmap when niches are assigned.
+        description: Niche assignment counts and an optional cell-type composition heatmap.
         pattern: "*_mqc.json"
+  previews:
+    - "${prefix}.cell_niches*.jpg":
+        type: file
+        description: Niche map and representative crops named by niche number and level-0 origin.
+        pattern: "*.jpg"
   versions:
     - versions.yml:
         type: file

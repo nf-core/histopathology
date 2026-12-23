@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 
-import base64
 import json
 import os
-from html import escape
 from importlib.metadata import version
-from io import BytesIO
 from math import ceil
 from pathlib import Path
 
@@ -35,35 +32,6 @@ from zarr.storage import FsspecStore
 matplotlib.use("Agg")
 
 
-def write_multiqc(
-    filename, *, kind, section, description, sample, figure=None, note=""
-):
-    html = ""
-    if figure is not None:
-        output = BytesIO()
-        figure.savefig(
-            output, format="jpeg", dpi=110, pil_kwargs={"quality": 85, "optimize": True}
-        )
-        image = base64.b64encode(output.getvalue()).decode("ascii")
-        alt = escape(f"{section} for {sample}", quote=True)
-        html = (
-            '<div class="mqc-custom-content-image">'
-            f'<img src="data:image/jpeg;base64,{image}" alt="{alt}" /></div>'
-        )
-    if note:
-        html += f"<p>{escape(note)}</p>"
-    payload = {
-        "id": Path(filename).stem.removesuffix("_mqc"),
-        "parent_id": f"histopathology_{kind}",
-        "parent_name": section,
-        "parent_description": description,
-        "section_name": sample,
-        "plot_type": "image" if figure is not None else "html",
-        "data": html,
-    }
-    Path(filename).write_text(json.dumps(payload), encoding="utf-8")
-
-
 def tile_model(method):
     if method == "tileqc":
         return CVCompose(Brightness(), Contrast(), Sharpness(), Saturation())
@@ -81,18 +49,10 @@ def score_tiles(wsi, tiles, method):
     return wsi.shapes["tiles"]
 
 
-def plot_scores(wsi, tiles):
-    if tiles is None or tiles.empty:
-        return None, "No tiles available for scoring."
-
-    metrics = (
-        tiles.select_dtypes(include="number")
-        .drop(columns=["tile_id", "tissue_id"], errors="ignore")
-        .replace([np.inf, -np.inf], np.nan)
-        .dropna(axis="columns", how="all")
-    )
+def plot_scores(wsi, tiles, scores):
+    metrics = tiles[scores].replace([np.inf, -np.inf], np.nan).dropna(axis="columns", how="all")
     if metrics.empty:
-        return None, "No finite tile scores."
+        return None
 
     height, width = wsi.properties.shape
     image = wsi.images["wsi"]
@@ -144,16 +104,23 @@ def plot_scores(wsi, tiles):
         ax.set_title(title if high > low else f"{title} ({low:.3g})")
         if high > low:
             figure.colorbar(display, ax=ax, shrink=0.7)
-    return figure, f"Tiles scored: {len(tiles):,}."
+    return figure
 
 
 method = "${method}"
 wsi = open_wsi(read_zarr("source.zarr"), image_key="wsi")
 prefix = "${prefix}"
 tiles = read_zarr("tiles.zarr")
+metrics = []
 if "tiles" in tiles.shapes and len(tiles.shapes["tiles"]):
-    tiles.shapes["tiles"] = score_tiles(wsi, tiles, method)
-tiles.attrs["tile_qc"] = {"method": method}
+    original_columns = tiles.shapes["tiles"].columns
+    scored = score_tiles(wsi, tiles, method)
+    tiles.shapes["tiles"] = scored
+    metrics = scored.columns.difference(original_columns).tolist()
+    figure = plot_scores(wsi, scored, metrics)
+    if figure is not None:
+        figure.savefig(f"{prefix}.{method}.jpg", dpi=110, pil_kwargs={"quality": 85, "optimize": True})
+tiles.attrs["tile_qc"] = {"method": method, "metrics": metrics}
 output_path = Path(f"{prefix}.{method}.zarr")
 zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})
 root = zarr.create_group(store=zarr_store, zarr_format=3)
@@ -164,22 +131,6 @@ for shape_name, output_shapes in tiles.shapes.items():
     # SpatialData requires a local group handle for the GeoParquet sidecar.
     write_shapes(output_shapes, zarr.open_group(output_path / shape_path, mode="r+"))
 zarr.consolidate_metadata(zarr_store)
-
-method_names = {
-    "tileqc": "Image metrics",
-    "focuslitenn": "FocusLiteNN",
-    "pathprofilerqc": "PathProfilerQC",
-}
-figure, note = plot_scores(wsi, tiles.shapes.get("tiles"))
-write_multiqc(
-    f"{prefix}.{method}_mqc.json",
-    kind="tile_qc",
-    section="Tile QC",
-    description="Spatial maps of tile scores. Overlapping scores are averaged and unscored areas show the slide.",
-    sample="${meta.id}" + f" · {method_names[method]}",
-    figure=figure,
-    note=note,
-)
 
 versions = {
     name: version(name)

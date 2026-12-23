@@ -38,11 +38,11 @@ output:
           type: directory
           description: SpatialData store with the original instance polygons, predicted cell types, and probabilities.
           pattern: "*.cytoformer.zarr"
-  multiqc_files:
-    - "${prefix}.cytoformer_mqc.json":
+  previews:
+    - "${prefix}.cytoformer.jpg":
         type: file
-        description: Class-colored mask overlay on an original H&E slide crop.
-        pattern: "*_mqc.json"
+        description: Class-colored instance masks on a crop from the original slide.
+        pattern: "*.jpg"
   versions:
     - versions.yml:
         type: file

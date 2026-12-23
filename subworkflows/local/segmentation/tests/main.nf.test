@@ -53,15 +53,16 @@ nextflow_workflow {
                 }.sort { it[0] }
                 def compared_samples = models.size() > 1 ? samples : []
                 assert agreement == compared_samples.collect { [it, it + '.segmentation_agreement.csv'] }
-                def previews = workflow.out.multiqc_files.collect { path(it).fileName.toString() }.sort()
-                def expected_previews = expected_results.collect { it[1].replace('.zarr', '_mqc.json') }
+                def previews = workflow.out.previews.collect { path(it).fileName.toString() }.sort()
+                def expected_previews = expected_results.collect { it[1].replace('.zarr', '.jpg') }
                 def agreement_metrics = ['foreground_dice', 'foreground_iou', 'instance_f1', 'mean_matched_iou', 'precision', 'recall']
-                expected_previews += compared_samples.collectMany { id ->
+                def expected_agreement = compared_samples.collectMany { id ->
                     agreement_metrics.collect { metric -> id + '.segmentation_agreement.' + metric + '_mqc.json' }
                 }
+                assert workflow.out.multiqc_files.collect { path(it).fileName.toString() }.sort() == expected_agreement.sort()
                 def typed_models = models.intersect(['classpose', 'histoplus', 'nulite'])
                 expected_previews += samples.collectMany { id ->
-                    typed_models.collect { model -> id + '.' + model + '.cell_types_mqc.json' }
+                    typed_models.collect { model -> id + '.' + model + '.cell_types.jpg' }
                 }
                 assert previews == expected_previews.sort()
                 assert snapshot(results).match()

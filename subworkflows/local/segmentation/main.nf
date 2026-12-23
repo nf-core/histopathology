@@ -20,18 +20,19 @@ workflow SEGMENTATION {
     LAZYSLIDE_CELLS(ch_inputs.data, ch_inputs.settings)
 
     def ch_agreement = channel.empty()
-    def ch_multiqc_files = LAZYSLIDE_CELLS.out.multiqc_files.mix(LAZYSLIDE_CELLS.out.cell_types_multiqc)
+    def ch_multiqc_files = channel.empty()
     if (model_count > 1) {
         def ch_segmentations = LAZYSLIDE_CELLS.out.cells
             .groupTuple(size: model_count)
             .map { meta, stores -> tuple(meta, stores.sort { store -> store.name }) }
         SPATIALDATA_SEGMENTATIONAGREEMENT(ch_segmentations)
         ch_agreement = SPATIALDATA_SEGMENTATIONAGREEMENT.out.agreement
-        ch_multiqc_files = ch_multiqc_files.mix(SPATIALDATA_SEGMENTATIONAGREEMENT.out.multiqc_files.flatten())
+        ch_multiqc_files = SPATIALDATA_SEGMENTATIONAGREEMENT.out.multiqc_files.flatten()
     }
 
     emit:
-    cells         = LAZYSLIDE_CELLS.out.cells // channel: [ val(meta), path(instances) ]
-    agreement     = ch_agreement              // channel: [ val(meta), path(agreement_csv) ]
-    multiqc_files = ch_multiqc_files          // channel: [ path(multiqc_file) ]
+    cells         = LAZYSLIDE_CELLS.out.cells              // channel: [ val(meta), path(instances) ]
+    agreement     = ch_agreement                           // channel: [ val(meta), path(agreement_csv) ]
+    previews      = LAZYSLIDE_CELLS.out.previews.flatten() // channel: [ path(preview) ]
+    multiqc_files = ch_multiqc_files                       // channel: [ path(multiqc_file) ]
 }

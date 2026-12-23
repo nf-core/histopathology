@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 
-import base64
 import json
 import os
-from html import escape
 from importlib.metadata import version
-from io import BytesIO
 from math import ceil, isfinite
 from pathlib import Path
 
@@ -69,7 +66,7 @@ def area_without_overlap(regions):
     return np.maximum(area - shared_area, 0), shared_area
 
 
-def overlay(slide, regions):
+def overlay(slide, regions, filename):
     image = slide.images["wsi"]
     levels = (
         [level.image for level in image.children.values()]
@@ -92,15 +89,7 @@ def overlay(slide, regions):
     )
     ax.set(xlim=(0, width), ylim=(height, 0))
     ax.set_axis_off()
-    stream = BytesIO()
-    figure.savefig(
-        stream, format="jpeg", dpi=120, pil_kwargs={"quality": 85, "optimize": True}
-    )
-    image = base64.b64encode(stream.getvalue()).decode("ascii")
-    return (
-        '<div class="mqc-custom-content-image">'
-        f'<img src="data:image/jpeg;base64,{image}" alt="Tissue regions on the original slide" /></div>'
-    )
+    figure.savefig(filename, dpi=120, pil_kwargs={"quality": 85, "optimize": True})
 
 
 tile_model = "${tile_model}"
@@ -121,8 +110,7 @@ mask = read_zarr("tissue.zarr")
 mask_info = mask.attrs["tissue_detection"]
 tiles = domain_store.shapes.get("tiles")
 shapes = {}
-html = ""
-summary = "No tissue regions available."
+area_mm2 = 0.0
 with dask.config.set(scheduler="threads", num_workers=int("${task.cpus}")):
     if tiles is not None and len(tiles) and mask_info["has_tissue"]:
         regions = make_regions(slide, tiles, mask)
@@ -131,9 +119,8 @@ with dask.config.set(scheduler="threads", num_workers=int("${task.cpus}")):
             regions["tissue_area_mm2"] = area * (mpp / 1000) ** 2
             regions["overlap_area_mm2"] = shared_area * (mpp / 1000) ** 2
             shapes["tissue_regions"] = ShapesModel.parse(regions)
-            html = overlay(slide, regions)
-            area_mm2 = regions["tissue_area_mm2"].sum()
-            summary = f"{len(regions):,} regions from {regions['domain'].nunique():,} domains. Tissue area available for assignment is {area_mm2:.3f} mm²."
+            overlay(slide, regions, "${prefix}.${tile_model}.tissue_regions.jpg")
+            area_mm2 = float(regions["tissue_area_mm2"].sum())
 
 output = "${prefix}.${tile_model}.tissue_regions"
 metadata = {
@@ -156,15 +143,19 @@ for shape_name, output_shapes in spatial_data.shapes.items():
     write_shapes(output_shapes, zarr.open_group(output_path / shape_path, mode="r+"))
 zarr.consolidate_metadata(zarr_store)
 payload = {
-    "id": output,
+    "id": "histopathology_tissue_regions_summary",
     "parent_id": "histopathology_tissue_regions",
     "parent_name": "Tissue regions",
-    "parent_description": "Connected regions of similar tile morphology within the primary tissue mask.",
-    "section_name": f"{sample} · {tile_model}",
-    "plot_type": "image" if html else "html",
-    "data": f"{html}<p>{escape(summary)}</p>",
+    "section_name": "Region counts and area",
+    "plot_type": "table",
+    "pconfig": {"id": "histopathology_tissue_regions_metrics", "title": "Tissue regions", "no_violin": True},
+    "headers": {
+        "Regions": {"title": "Regions", "format": "{:,.0f}"},
+        "Tissue (mm²)": {"title": "Tissue (mm²)", "format": "{:.4g}"},
+    },
+    "data": {f"{sample} · {tile_model}": {"Regions": metadata["region_count"], "Tissue (mm²)": area_mm2}},
 }
-Path(f"{output}_mqc.json").write_text(json.dumps(payload), encoding="utf-8")
+Path(f"{output}_mqc.json").write_text(json.dumps(payload, allow_nan=False), encoding="utf-8")
 packages = ("geopandas", "lazyslide", "matplotlib", "shapely", "spatialdata", "wsidata")
 versions = {package: version(package) for package in packages}
 Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))

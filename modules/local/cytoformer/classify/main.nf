@@ -33,7 +33,7 @@ process CYTOFORMER_CLASSIFY {
 
     output:
     tuple val(meta), path("${prefix}.cytoformer.zarr"), emit: cell_types
-    path "${prefix}.cytoformer_mqc.json", emit: multiqc_files
+    path "${prefix}.cytoformer.jpg", emit: previews, optional: true
     path "versions.yml", emit: versions, topic: versions
 
     when:
@@ -54,7 +54,7 @@ process CYTOFORMER_CLASSIFY {
     prefix = task.ext.prefix ?: instances.name.replaceFirst(/\.cells\.zarr$/, '')
     """
     mkdir '${prefix}.cytoformer.zarr'
-    touch '${prefix}.cytoformer_mqc.json'
+    touch '${prefix}.cytoformer.jpg'
     echo '{}' > versions.yml
     """
 }

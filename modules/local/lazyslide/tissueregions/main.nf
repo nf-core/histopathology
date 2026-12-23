@@ -22,6 +22,7 @@ process LAZYSLIDE_TISSUEREGIONS {
     output:
     tuple val(meta), path("${prefix}.${tile_model}.tissue_regions.zarr"), emit: regions
     path "${prefix}.${tile_model}.tissue_regions_mqc.json", emit: multiqc_files
+    path "${prefix}.${tile_model}.tissue_regions.jpg", emit: previews, optional: true
     path "versions.yml", emit: versions, topic: versions
 
     when:
@@ -38,6 +39,7 @@ process LAZYSLIDE_TISSUEREGIONS {
     prefix = task.ext.prefix ?: "${meta.id}"
     """
     mkdir '${prefix}.${tile_model}.tissue_regions.zarr'
+    touch '${prefix}.${tile_model}.tissue_regions.jpg'
     echo '{}' > '${prefix}.${tile_model}.tissue_regions_mqc.json'
     echo '{}' > versions.yml
     """

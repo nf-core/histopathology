@@ -28,9 +28,9 @@ nextflow_workflow {
 
         then {
             assert workflow.success
-            assert workflow.out.multiqc_files.collect { path(it).fileName.toString() }.sort() == [
-                'query.normalized_mqc.json',
-                'reference.normalized_mqc.json',
+            assert workflow.out.previews.collect { path(it).fileName.toString() }.sort() == [
+                'query.normalized.jpg',
+                'reference.normalized.jpg',
             ]
             def tasks = workflow.trace.tasks().collect { it.name.tokenize(':').last() }.sort()
             assert tasks == [

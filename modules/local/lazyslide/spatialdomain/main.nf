@@ -21,7 +21,7 @@ process LAZYSLIDE_SPATIALDOMAIN {
 
     output:
     tuple val(meta), path("${prefix}.${tile_model}.tissue_domains.zarr"), emit: domains
-    path "*_mqc.json", emit: multiqc_files
+    path "${prefix}.${tile_model}.tissue_domains.jpg", emit: previews, optional: true
     path "versions.yml", emit: versions, topic: versions
 
     when:
@@ -33,7 +33,7 @@ process LAZYSLIDE_SPATIALDOMAIN {
         error('Invalid tissue domain prefix or tile encoder name.')
     }
     domain_resolution = resolution.toString().toDouble()
-    if (!(Double.isFinite(domain_resolution) && domain_resolution > 0)) {
+    if (!(Float.isFinite(domain_resolution) && domain_resolution > 0)) {
         error('Tissue domain resolution must be a finite positive number.')
     }
     template('lazyslide_spatialdomain.py')
@@ -42,7 +42,7 @@ process LAZYSLIDE_SPATIALDOMAIN {
     prefix = task.ext.prefix ?: "${meta.id}"
     """
     mkdir '${prefix}.${tile_model}.tissue_domains.zarr'
-    echo '{}' > '${prefix}.${tile_model}.tissue_domains_mqc.json'
+    touch '${prefix}.${tile_model}.tissue_domains.jpg'
     echo '{}' > versions.yml
     """
 }

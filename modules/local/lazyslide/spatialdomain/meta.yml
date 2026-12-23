@@ -38,11 +38,11 @@ output:
           type: directory
           description: SpatialData store containing tile polygons labeled with their domain.
           pattern: "*.tissue_domains.zarr"
-  multiqc_files:
-    - "*_mqc.json":
+  previews:
+    - "${prefix}.${tile_model}.tissue_domains.jpg":
         type: file
-        description: MultiQC custom content with a semi-transparent domain overlay.
-        pattern: "*_mqc.json"
+        description: Tile domains overlaid on the original slide.
+        pattern: "*.jpg"
   versions:
     - versions.yml:
         type: file
