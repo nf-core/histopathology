@@ -31,6 +31,7 @@
                 "LAZYSLIDE_FINDTISSUES": {
                     "lazyslide": "0.13.0",
                     "matplotlib": "3.11.2",
+                    "scipy": "1.18.1",
                     "spatialdata": "0.9.0",
                     "wsidata": "0.12.0"
                 },
@@ -38,6 +39,7 @@
                     "lazyslide": "0.13.0",
                     "lazyslide-models": "0.1.0",
                     "matplotlib": "3.11.2",
+                    "shapely": "2.2.0",
                     "spatialdata": "0.9.0",
                     "wsidata": "0.12.0"
                 },
@@ -46,6 +48,7 @@
                     "lazyslide": "0.13.0",
                     "lazyslide-models": "0.1.0",
                     "matplotlib": "3.11.2",
+                    "numpy": "2.5.5",
                     "spatialdata": "0.9.0",
                     "wsidata": "0.12.0"
                 },
@@ -56,13 +59,6 @@
                 },
                 "SPATIALDATA_CELLTYPECOMPOSITION": {
                     "dask": "2026.11.0",
-                    "spatialdata": "0.9.0",
-                    "zarr": "3.4.2"
-                },
-                "SPATIALDATA_QCSUMMARY": {
-                    "numpy": "2.5.5",
-                    "scipy": "1.18.1",
-                    "shapely": "2.2.0",
                     "spatialdata": "0.9.0",
                     "zarr": "3.4.2"
                 },
@@ -84,14 +80,14 @@
             [
                 "02_quality_control",
                 "02_quality_control/previews",
-                "02_quality_control/previews/sample-1.grandqc.jpg",
-                "02_quality_control/previews/sample-1.instanseg.cells.jpg",
-                "02_quality_control/previews/sample-1.otsu.tissue.jpg",
-                "02_quality_control/previews/sample-1.tileqc.jpg",
-                "02_quality_control/previews/sample-2.grandqc.jpg",
-                "02_quality_control/previews/sample-2.instanseg.cells.jpg",
-                "02_quality_control/previews/sample-2.otsu.tissue.jpg",
-                "02_quality_control/previews/sample-2.tileqc.jpg",
+                "02_quality_control/previews/sample-1.grandqc.png",
+                "02_quality_control/previews/sample-1.instanseg.cells.png",
+                "02_quality_control/previews/sample-1.otsu.tissue.png",
+                "02_quality_control/previews/sample-1.tileqc.png",
+                "02_quality_control/previews/sample-2.grandqc.png",
+                "02_quality_control/previews/sample-2.instanseg.cells.png",
+                "02_quality_control/previews/sample-2.otsu.tissue.png",
+                "02_quality_control/previews/sample-2.tileqc.png",
                 "03_segmentation",
                 "03_segmentation/sample-1.instanseg.cells.zarr",
                 "03_segmentation/sample-2.instanseg.cells.zarr",
@@ -112,11 +108,13 @@
                 "08_multiqc/multiqc_data/multiqc_histopathology_cell_type_composition_class_percentages.txt",
                 "08_multiqc/multiqc_data/multiqc_histopathology_cell_type_composition_metrics.txt",
                 "08_multiqc/multiqc_data/multiqc_histopathology_slide_qc_areas_plot.txt",
+                "08_multiqc/multiqc_data/multiqc_histopathology_slide_qc_coverage_plot.txt",
                 "08_multiqc/multiqc_data/multiqc_histopathology_tile_qc_brightness_plot.txt",
                 "08_multiqc/multiqc_data/multiqc_histopathology_tile_qc_contrast_plot.txt",
                 "08_multiqc/multiqc_data/multiqc_histopathology_tile_qc_counts_plot.txt",
                 "08_multiqc/multiqc_data/multiqc_histopathology_tile_qc_saturation_plot.txt",
                 "08_multiqc/multiqc_data/multiqc_histopathology_tile_qc_sharpness_plot.txt",
+                "08_multiqc/multiqc_data/multiqc_histopathology_tissue_coverage_plot.txt",
                 "08_multiqc/multiqc_data/multiqc_histopathology_tissue_metrics_plot.txt",
                 "08_multiqc/multiqc_data/multiqc_software_versions.txt",
                 "08_multiqc/multiqc_data/multiqc_sources.txt",

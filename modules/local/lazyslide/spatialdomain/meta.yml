@@ -39,10 +39,10 @@ output:
           description: SpatialData store containing tile polygons labeled with their domain.
           pattern: "*.tissue_domains.zarr"
   previews:
-    - "${prefix}.${tile_model}.tissue_domains.jpg":
+    - "${prefix}.${tile_model}.tissue_domains.png":
         type: file
         description: Tile domains overlaid on the original slide.
-        pattern: "*.jpg"
+        pattern: "*.png"
   versions:
     - versions.yml:
         type: file

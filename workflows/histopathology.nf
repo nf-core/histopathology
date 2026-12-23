@@ -6,6 +6,7 @@
 include { WSIDATA_INGEST         } from '../modules/local/wsidata/ingest/main'
 include { WSIDATA_EXTEND         } from '../modules/local/wsidata/extend/main'
 include { LAZYSLIDE_FINDTISSUES   } from '../modules/local/lazyslide/findtissues/main'
+include { NUMPY_TISSUEAGREEMENT  } from '../modules/local/numpy/tissueagreement/main'
 include { LAZYSLIDE_TILETISSUES   } from '../modules/local/lazyslide/tiletissues/main'
 include { check_method_options } from './model_requirements'
 include { QC                     } from '../subworkflows/local/qc/main'
@@ -22,7 +23,6 @@ include { LAZYSLIDE_SPATIALDOMAIN } from '../modules/local/lazyslide/spatialdoma
 include { LAZYSLIDE_TISSUEREGIONS } from '../modules/local/lazyslide/tissueregions/main'
 include { SPATIALDATA_QUPATHEXPORT } from '../modules/local/spatialdata/qupathexport/main'
 include { QUPATH_PROJECT         } from '../modules/local/qupath/project/main'
-include { SPATIALDATA_QCSUMMARY  } from '../modules/local/spatialdata/qcsummary/main'
 include { MULTIQC                } from '../modules/nf-core/multiqc/main'
 include { paramsSummaryMap       } from 'plugin/nf-schema'
 include { paramsSummaryMultiqc   } from '../subworkflows/nf-core/utils_nfcore_pipeline'
@@ -129,25 +129,24 @@ workflow HISTOPATHOLOGY {
     QC(WSIDATA_INGEST.out.slide, ch_tiles, ch_grandqc_tiles, grandqc_variant)
 
     def ch_previews = LAZYSLIDE_FINDTISSUES.out.previews.mix(QC.out.previews)
-    def ch_qc_inputs = LAZYSLIDE_FINDTISSUES.out.qc_mask
-        .mix(QC.out.tile_qc, QC.out.slide_qc)
-        .groupTuple(sort: { file -> file.name })
+    def ch_multiqc_files = LAZYSLIDE_FINDTISSUES.out.multiqc_files.mix(QC.out.multiqc_files)
+    if (tissue_methods.size() > 1) {
+        NUMPY_TISSUEAGREEMENT(LAZYSLIDE_FINDTISSUES.out.qc_mask.groupTuple(size: tissue_methods.size(), sort: true))
+        ch_multiqc_files = ch_multiqc_files.mix(NUMPY_TISSUEAGREEMENT.out.multiqc_files.map { _meta, file -> file })
+    }
+
     def ch_fragments = LAZYSLIDE_FINDTISSUES.out.mask
         .map { meta, mask, _method -> [meta, mask] }
         .mix(ch_tiles, QC.out.tile_qc, QC.out.slide_qc)
 
     def ch_normalized_slides = channel.empty()
     if (stain_reference) {
-        STAIN_NORMALIZATION(ch_slides_with_masks, stain_normalization, stain_reference)
+        STAIN_NORMALIZATION(ch_slides_with_masks, ch_tiles, stain_normalization, stain_reference)
         ch_normalized_slides = STAIN_NORMALIZATION.out.slides
         ch_fragments = ch_fragments.mix(ch_normalized_slides)
         ch_previews = ch_previews.mix(STAIN_NORMALIZATION.out.previews)
-        ch_qc_inputs = ch_qc_inputs.join(WSIDATA_INGEST.out.slide).join(ch_normalized_slides).join(ch_tiles)
-    } else {
-        ch_qc_inputs = ch_qc_inputs.map { meta, files -> tuple(meta, files, [], [], []) }
+        ch_multiqc_files = ch_multiqc_files.mix(STAIN_NORMALIZATION.out.multiqc_files)
     }
-    SPATIALDATA_QCSUMMARY(ch_qc_inputs)
-    def ch_multiqc_files = SPATIALDATA_QCSUMMARY.out.multiqc_files.map { _meta, files -> files }
     def ch_analysis_slides = stain_reference ? ch_normalized_slides : WSIDATA_INGEST.out.slide
 
     def ch_cells = channel.empty()

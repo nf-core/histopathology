@@ -89,7 +89,7 @@ def overlay(slide, regions, filename):
     )
     ax.set(xlim=(0, width), ylim=(height, 0))
     ax.set_axis_off()
-    figure.savefig(filename, dpi=120, pil_kwargs={"quality": 85, "optimize": True})
+    figure.savefig(filename, dpi=120)
 
 
 tile_model = "${tile_model}"
@@ -119,7 +119,7 @@ with dask.config.set(scheduler="threads", num_workers=int("${task.cpus}")):
             regions["tissue_area_mm2"] = area * (mpp / 1000) ** 2
             regions["overlap_area_mm2"] = shared_area * (mpp / 1000) ** 2
             shapes["tissue_regions"] = ShapesModel.parse(regions)
-            overlay(slide, regions, "${prefix}.${tile_model}.tissue_regions.jpg")
+            overlay(slide, regions, "${prefix}.${tile_model}.tissue_regions.png")
             area_mm2 = float(regions["tissue_area_mm2"].sum())
 
 output = "${prefix}.${tile_model}.tissue_regions"

@@ -37,10 +37,14 @@ output:
         GrandQC artifact counts and polygons for each slide.
         Structure: [ val(meta), path(artifacts) ]
       pattern: "*.grandqc.zarr"
+  - multiqc_files:
+      type: file
+      description: GrandQC artifact plots, tile counts and tile score boxplots for MultiQC.
+      pattern: "*_mqc.json"
   - previews:
       type: file
-      description: JPEG previews for visual inspection.
-      pattern: "*.jpg"
+      description: PNG previews for visual inspection.
+      pattern: "*.png"
 
 authors:
   - "@nictru"

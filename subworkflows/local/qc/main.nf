@@ -28,8 +28,15 @@ workflow QC {
         LAZYSLIDE_GRANDQC.out.previews,
     )
 
+    def ch_multiqc_files = LAZYSLIDE_TILEQC.out.multiqc_files.mix(
+        LAZYSLIDE_TILEQC_FOCUSLITENN.out.multiqc_files,
+        LAZYSLIDE_TILEQC_PATHPROFILERQC.out.multiqc_files,
+        LAZYSLIDE_GRANDQC.out.multiqc_files,
+    )
+
     emit:
-    tile_qc  = ch_tile_qc                      // channel: [ val(meta), path(scored_tiles) ]
-    slide_qc = LAZYSLIDE_GRANDQC.out.artifacts // channel: [ val(meta), path(artifacts) ]
-    previews = ch_previews                     // channel: [ path(preview) ]
+    tile_qc       = ch_tile_qc                      // channel: [ val(meta), path(scored_tiles) ]
+    slide_qc      = LAZYSLIDE_GRANDQC.out.artifacts // channel: [ val(meta), path(artifacts) ]
+    multiqc_files = ch_multiqc_files.flatten()      // channel: [ path(multiqc_file) ]
+    previews      = ch_previews                     // channel: [ path(preview) ]
 }

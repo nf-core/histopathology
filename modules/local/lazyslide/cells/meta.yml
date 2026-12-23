@@ -44,10 +44,10 @@ output:
           description: SpatialData store with instance polygons, class labels where supported, and segmentation metadata.
           pattern: "*.cells.zarr"
   previews:
-    - "${prefix}.${model}.*.jpg":
+    - "${prefix}.${model}.*.png":
         type: file
         description: Segmentation crop and optional cell-type overlay for detected instances.
-        pattern: "*.jpg"
+        pattern: "*.png"
   versions:
     - versions.yml:
         type: file

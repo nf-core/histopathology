@@ -28,6 +28,7 @@
 
 %%metro process: ingest          | WSIDATA_INGEST
 %%metro process: tissue_detect   | LAZYSLIDE_FINDTISSUES
+%%metro process: tissue_detect   | NUMPY_TISSUEAGREEMENT
 %%metro process: tile_tissues    | LAZYSLIDE_TILETISSUES
 %%metro process: stain_norm      | STAIN_NORMALIZATION:SQUIDPY_NORMALIZE_FIT
 %%metro process: stain_norm      | STAIN_NORMALIZATION:SQUIDPY_NORMALIZE
@@ -46,7 +47,6 @@
 %%metro process: tissue_domains  | LAZYSLIDE_SPATIALDOMAIN
 %%metro process: tissue_regions  | LAZYSLIDE_TISSUEREGIONS
 %%metro process: cell_features   | SPATIALDATA_CELLFEATURES
-%%metro process: multiqc         | SPATIALDATA_QCSUMMARY
 %%metro process: multiqc         | MULTIQC
 %%metro process: qupath          | SPATIALDATA_QUPATHEXPORT
 %%metro process: qupath          | QUPATH_PROJECT

@@ -7,7 +7,7 @@ nextflow_process {
     tag "modules_local"
     tag "cytoformer/classify"
 
-    test("Emit separate cell typing stores and JPEG previews per segmentation model") {
+    test("Emit separate cell typing stores and PNG previews per segmentation model") {
         options "-stub"
 
         setup {

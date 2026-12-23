@@ -10,7 +10,7 @@ Paths are relative to `--outdir`. The report and slide previews are published by
 | `01_preprocessing/tissue_masks/`      | Tissue masks for each selected method                                          |
 | `01_preprocessing/normalized_slides/` | Stain-normalized slides                                                        |
 | `01_preprocessing/tiles/`             | Reference grids for tile QC and QuPath                                         |
-| `02_quality_control/previews/`        | JPEG overlays, score maps, and detail crops for visual review                  |
+| `02_quality_control/previews/`        | PNG overlays, score maps, and detail crops for visual review                   |
 | `02_quality_control/slides/`          | GrandQC artifact maps                                                          |
 | `02_quality_control/tiles/`           | Image metrics, FocusLiteNN, and PathProfilerQC scores                          |
 | `03_segmentation/`                    | Segmented nuclei or cells and agreement scores                                 |
@@ -67,12 +67,12 @@ Each slide includes the polygons from every selected segmentation model, tissue 
 
 </details>
 
-Use the [MultiQC](https://multiqc.info) report to compare slides and spot outliers. The report groups results by metric across slides. The tables and boxplot statistics are also available as text files and in `multiqc_data/multiqc_data.json`.
+Use the [MultiQC](https://multiqc.info) report to compare slides and spot outliers. The report groups results by metric across slides. MultiQC exports the bar chart values, tables, and boxplot statistics as text files and in `multiqc_data/multiqc_data.json`.
 
-- **Tissue masks** report tissue and non-tissue area in mm², tissue coverage as a percentage of the whole slide, and counts of distinct regions and holes for each method. Areas scale the detection grid to the calibrated slide dimensions. Diagonally touching tissue pixels form one region. Holes are enclosed background regions connected along pixel edges.
-- **Pairwise tissue agreement** reports the Dice coefficient for each pair of methods on the same slide. A score of 0 means no overlap and 1 means identical masks. Two empty masks score 1.
-- **GrandQC artifacts** reports the area in mm² and percentage of the full slide covered by folds, dark spots and foreign objects, pen markings, edges and air bubbles, and out-of-focus regions. Overlaps within a class count once. Check the number of evaluated tiles. Zero tiles means GrandQC could not assess the slide.
-- **Tile QC** reports tile counts and boxplots for brightness, contrast, sharpness, saturation, and FocusLiteNN focus.
+- **Tissue masks** shows a stacked bar for each slide and method. Switch between area in mm² and percentage of the slide to compare tissue and background. The table also lists distinct regions and holes. Areas scale the detection grid to the calibrated slide dimensions. Diagonally touching tissue pixels form one region. Holes are enclosed background regions connected along pixel edges.
+- **Pairwise tissue agreement** appears when you select two or more methods. It reports the Dice coefficient for each pair on the original detection grid. A score of 0 means no overlap and 1 means identical masks. Two empty masks score 1.
+- **GrandQC artifacts** shows grouped bars for the percentage of the slide covered by each artifact class. The table gives the corresponding areas in mm² and percentages for folds, dark spots and foreign objects, pen markings, edges and air bubbles, and out-of-focus regions. Overlaps within a class count once. Classes can overlap, so percentages need not sum to 100%. Check the number of evaluated tiles. Zero tiles means GrandQC could not assess the slide.
+- **Tile QC** reports the tile count for each slide and scoring method, with boxplots for brightness, contrast, sharpness, saturation, and FocusLiteNN focus.
 - **PathProfilerQC** shows boxplots for diagnostic quality, visual cleanliness, staining issues, focus issues, tissue folding, and miscellaneous artifacts.
 - **Stain normalization** reports the mean absolute change in RGB channel values (0–255) across all full-resolution pixels, including unchanged background. The boxplot shows the same measure for each reference tile. Overlapping tiles each contribute one value. Slides without tissue show `Applied = 0` and have no change estimate.
 
@@ -82,7 +82,7 @@ When enabled, downstream analyses add segmentation agreement heatmaps, cell-type
 
 ### Slide previews
 
-Open `02_quality_control/previews/` to inspect individual slides. Filenames start with the sample ID and identify the method or model. For example, `<sample>.otsu.tissue.jpg` shows the Otsu mask, `<sample>.grandqc.jpg` shows artifact locations, and `<sample>.tileqc.jpg` shows spatial score maps. Each map uses its observed range and averages scores where tiles overlap.
+Open `02_quality_control/previews/` to inspect lossless PNGs for individual slides. Filenames start with the sample ID and identify the method or model. For example, `<sample>.otsu.tissue.png` shows the Otsu mask, `<sample>.grandqc.png` shows artifact locations, and `<sample>.tileqc.png` shows spatial score maps. Each map uses its observed range and averages scores where tiles overlap.
 
 Optional stages add paired original and normalized thumbnails, segmentation and cell-type crops, CytoFormer predictions, niche maps and representative crops, and tissue domain and region overlays. Stages that need detections or finite scores omit their previews when none are available. Previews are published independently of `--save_intermediates`.
 

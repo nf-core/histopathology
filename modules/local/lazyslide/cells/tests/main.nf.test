@@ -84,7 +84,7 @@ nextflow_process {
         then {
             assert process.success
             def previews = process.out.previews.flatten().collectEntries { [(path(it).fileName.toString()): path(it)] }
-            def image = javax.imageio.ImageIO.read(previews['tissue.instanseg.cells.jpg'].toFile())
+            def image = javax.imageio.ImageIO.read(previews['tissue.instanseg.cells.png'].toFile())
             def colors = (1..19).collectMany { x ->
                 (1..19).collect { y -> new java.awt.Color(image.getRGB((image.width * x).intdiv(20), (image.height * y).intdiv(20))) }
             }
@@ -98,7 +98,7 @@ nextflow_process {
                 def layer = attrs.model == 'cellpose' ? 'cells' : 'nuclei'
                 assert root.fileName.toString() == "${meta.id}.${attrs.model}.cells.zarr"
                 assert java.nio.file.Files.isDirectory(root.resolve("shapes/$layer")) == detected
-                assert previews.containsKey("${meta.id}.${attrs.model}.cells.jpg".toString()) == detected
+                assert previews.containsKey("${meta.id}.${attrs.model}.cells.png".toString()) == detected
                 assert attrs.tile_spec?.mpp == (meta.id == 'blank' ? null : 0.5)
                 if (attrs.model == 'cellpose') {
                     assert attrs.instance_type == 'model_defined'

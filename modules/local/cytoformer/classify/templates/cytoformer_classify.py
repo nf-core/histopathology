@@ -200,7 +200,7 @@ def main():
         wsi = open_wsi(read_zarr("original.zarr"), image_key="wsi")
         classes = classify(instances, wsi, organ, device, batch_size=batch_size)
         figure = plot_classes(wsi, instances, classes)
-        figure.savefig(f"{prefix}.cytoformer.jpg", dpi=110, pil_kwargs={"quality": 85, "optimize": True})
+        figure.savefig(f"{prefix}.cytoformer.png", dpi=110)
 
     segmentation.attrs["cell_typing"] = {
         "model": "cytoformer",

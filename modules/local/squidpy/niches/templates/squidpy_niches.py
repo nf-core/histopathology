@@ -127,7 +127,7 @@ def save_previews(prefix, image, adata, groups, colors, crop_px):
     )
     ax.set(xlim=(0, width), ylim=(height, 0))
     ax.set_axis_off()
-    figure.savefig(f"{prefix}.cell_niches.jpg", dpi=120, pil_kwargs={"quality": 85, "optimize": True})
+    figure.savefig(f"{prefix}.cell_niches.png", dpi=120)
 
     crop_w, crop_h = min(crop_px, width), min(crop_px, height)
     for name, positions in groups.items():
@@ -140,7 +140,7 @@ def save_previews(prefix, image, adata, groups, colors, crop_px):
         thumbnail = Image.fromarray(crop.transpose("y", "x", "c").values).convert("RGB")
         thumbnail.thumbnail((220, 220), Image.Resampling.LANCZOS)
         index = name.split()[-1]
-        thumbnail.save(f"{prefix}.cell_niches.{index}.x{x}.y{y}.jpg", quality=85, optimize=True)
+        thumbnail.save(f"{prefix}.cell_niches.{index}.x{x}.y{y}.png")
 
 
 def write_report(prefix, title, image, adata, metadata, mpp):

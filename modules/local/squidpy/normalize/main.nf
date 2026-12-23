@@ -8,7 +8,7 @@ process SQUIDPY_NORMALIZE {
         : 'community.wave.seqera.io/library/mahotas_numpy_pip_python_pruned:019535063c082f89'}"
 
     input:
-    tuple val(meta), path(slide, stageAs: 'source.zarr'), path(tissue_mask, stageAs: 'tissue.zarr')
+    tuple val(meta), path(slide, stageAs: 'source.zarr'), path(tissue_mask, stageAs: 'tissue.zarr'), path(tiles, stageAs: 'tiles.zarr')
     path fitted_reference, stageAs: 'reference.json'
     val method
     val fit_reference
@@ -16,7 +16,8 @@ process SQUIDPY_NORMALIZE {
     output:
     tuple val(meta), path("${prefix}.stain_reference.json"), emit: reference, optional: true
     tuple val(meta), path("${prefix}.normalized.zarr"), emit: slide, optional: true
-    path "${prefix}.normalized.jpg", emit: previews, optional: true
+    path "${prefix}.normalized.png", emit: previews, optional: true
+    path "${prefix}.normalization_*_mqc.json", arity: '0..2', emit: multiqc_files, optional: true
     path "versions.yml", emit: versions, topic: versions
 
     when:
@@ -40,7 +41,7 @@ process SQUIDPY_NORMALIZE {
     }
     def command = fit_reference
         ? "touch '${prefix}.stain_reference.json'"
-        : "mkdir '${prefix}.normalized.zarr' && touch '${prefix}.normalized.jpg'"
+        : "mkdir '${prefix}.normalized.zarr' && touch '${prefix}.normalized.png' '${prefix}.normalization_slide_mqc.json' '${prefix}.normalization_tiles_mqc.json'"
     """
     ${command}
     echo '{}' > versions.yml

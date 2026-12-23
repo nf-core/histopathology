@@ -1,0 +1,68 @@
+name: numpy_tissueagreement
+description: Calculate pairwise Dice agreement between tissue masks on a common detection grid.
+keywords:
+  - histology
+  - quality control
+  - whole-slide imaging
+tools:
+  - numpy:
+      description: Array processing for scientific computing in Python.
+      homepage: https://numpy.org/
+      documentation: https://numpy.org/doc/stable/
+      licence: ["BSD-3-Clause"]
+input:
+  - - meta:
+        type: map
+        description: Slide metadata containing the sample identifier.
+    - masks:
+        type: file
+        description: At least two method-specific binary detection masks for the same slide.
+        pattern: "*.tissue.npz"
+output:
+  multiqc_files:
+    - - meta:
+          type: map
+          description: Slide metadata containing the sample identifier.
+      - "${prefix}.tissue_agreement_mqc.json":
+          type: file
+          description: MultiQC table of pairwise Dice coefficients.
+          pattern: "*_mqc.json"
+  versions:
+    - versions.yml:
+        type: file
+        description: Software versions.
+        pattern: versions.yml
+topics:
+  versions:
+    - versions.yml:
+        type: file
+        description: Software versions.
+        pattern: versions.yml
+authors:
+  - "@nictru"
+maintainers:
+  - "@nictru"
+containers:
+  docker:
+    linux/amd64:
+      name: community.wave.seqera.io/library/python_numpy:828f4b768b768b34
+      build_id: bd-828f4b768b768b34_1
+      scan_id: sc-61d641fc042fa2d2_1
+    linux/arm64:
+      name: community.wave.seqera.io/library/python_numpy:ea3a6496c3ed35cd
+      build_id: bd-ea3a6496c3ed35cd_1
+      scan_id: sc-7456a398ab594a11_1
+  singularity:
+    linux/arm64:
+      name: oras://community.wave.seqera.io/library/python_numpy:9478e6a25e0ad942
+      build_id: bd-9478e6a25e0ad942_1
+      https: https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/ac/aca34ebea295e0f65f96982264cdfb58661bb6feb54ff31924f906699dea5c47/data
+    linux/amd64:
+      name: oras://community.wave.seqera.io/library/python_numpy:5caf9abb48396544
+      build_id: bd-5caf9abb48396544_1
+      https: https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/10/10fab86be5866f380cc77ca60100b7708ac0544bc27bfa721161aa57fabb3e60/data
+  conda:
+    linux/amd64:
+      lock_file: modules/local/numpy/tissueagreement/.conda-lock/linux_amd64-bd-828f4b768b768b34_1.txt
+    linux/arm64:
+      lock_file: modules/local/numpy/tissueagreement/.conda-lock/linux_arm64-bd-ea3a6496c3ed35cd_1.txt

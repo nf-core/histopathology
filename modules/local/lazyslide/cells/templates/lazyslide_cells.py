@@ -219,7 +219,7 @@ if instances is not None and not instances.empty:
     original = open_wsi(read_zarr("original.zarr"), image_key="wsi")
     image, extent, cropped = instance_crop(original, instances)
     figure = plot_instances(image, extent, cropped)
-    figure.savefig("${prefix}.${model}.cells.jpg", dpi=110, pil_kwargs={"quality": 85, "optimize": True})
+    figure.savefig("${prefix}.${model}.cells.png", dpi=110)
     if "class" in cropped and instances["class"].notna().any():
         class_names = [
             label for label in segmenter.classes if label.casefold() != "background"
@@ -227,7 +227,7 @@ if instances is not None and not instances.empty:
         palette = matplotlib.colormaps["tab20"].colors
         class_colors = dict(zip(class_names, (*palette[::2], *palette[1::2])))
         classified = plot_instances(image, extent, cropped, class_colors)
-        classified.savefig("${prefix}.${model}.cell_types.jpg", dpi=110, pil_kwargs={"quality": 85, "optimize": True})
+        classified.savefig("${prefix}.${model}.cell_types.png", dpi=110)
 
 packages = [
     "geopandas",

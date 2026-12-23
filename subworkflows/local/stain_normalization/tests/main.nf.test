@@ -20,8 +20,11 @@ nextflow_workflow {
                 def query_mask = java.nio.file.Files.createDirectory(inputs.resolve('query.tissue.zarr'))
                 def reference_mask = java.nio.file.Files.createDirectory(inputs.resolve('reference.tissue.zarr'))
                 input[0] = channel.of([[id: 'query'], query, query_mask], [[id: 'reference'], reference, reference_mask])
-                input[1] = 'reinhard'
-                input[2] = 'reference'
+                def query_tiles = java.nio.file.Files.createDirectory(inputs.resolve('query.tiles.zarr'))
+                def reference_tiles = java.nio.file.Files.createDirectory(inputs.resolve('reference.tiles.zarr'))
+                input[1] = channel.of([[id: 'reference'], reference_tiles], [[id: 'query'], query_tiles])
+                input[2] = 'reinhard'
+                input[3] = 'reference'
                 """
             }
         }
@@ -29,8 +32,14 @@ nextflow_workflow {
         then {
             assert workflow.success
             assert workflow.out.previews.collect { path(it).fileName.toString() }.sort() == [
-                'query.normalized.jpg',
-                'reference.normalized.jpg',
+                'query.normalized.png',
+                'reference.normalized.png',
+            ]
+            assert workflow.out.multiqc_files.collect { path(it).fileName.toString() }.sort() == [
+                'query.normalization_slide_mqc.json',
+                'query.normalization_tiles_mqc.json',
+                'reference.normalization_slide_mqc.json',
+                'reference.normalization_tiles_mqc.json',
             ]
             def tasks = workflow.trace.tasks().collect { it.name.tokenize(':').last() }.sort()
             assert tasks == [

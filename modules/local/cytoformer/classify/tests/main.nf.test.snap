@@ -1,5 +1,5 @@
 {
-    "Emit separate cell typing stores and JPEG previews per segmentation model": {
+    "Emit separate cell typing stores and PNG previews per segmentation model": {
         "content": [
             [
                 [
@@ -12,8 +12,8 @@
                 ]
             ],
             [
-                "test.classpose.cytoformer.jpg",
-                "test.instanseg.cytoformer.jpg"
+                "test.classpose.cytoformer.png",
+                "test.instanseg.cytoformer.png"
             ]
         ],
         "timestamp": "2026-11-24T21:28:51.223085",

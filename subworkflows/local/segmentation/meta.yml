@@ -44,7 +44,7 @@ output:
   - previews:
       type: file
       description: Segmentation and cell-type crops for slides with detections.
-      pattern: "*.jpg"
+      pattern: "*.png"
   - multiqc_files:
       type: file
       description: Numeric segmentation agreement heatmaps when comparing models.

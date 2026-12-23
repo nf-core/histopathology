@@ -85,7 +85,7 @@ def overlay(wsi, filename):
     )
     ax.set_title("")
     ax.set_axis_off()
-    figure.savefig(filename, dpi=135, pil_kwargs={"quality": 88, "optimize": True})
+    figure.savefig(filename, dpi=135)
     plt.close(figure)
 
 
@@ -128,7 +128,7 @@ if tile_count:
     wsi.attrs["tile_spec"] = store.attrs["tile_spec"]
     with threadpool_limits(limits=int("${task.cpus}")):
         note = assign_domains(wsi, feature_key, resolution)
-        overlay(wsi, f"{prefix}.{tile_model}.tissue_domains.jpg")
+        overlay(wsi, f"{prefix}.{tile_model}.tissue_domains.png")
     shapes["tiles"] = wsi.shapes["tiles"]
     domain_count = int(shapes["tiles"]["domain"].nunique())
     attrs["tile_spec"] = store.attrs["tile_spec"]

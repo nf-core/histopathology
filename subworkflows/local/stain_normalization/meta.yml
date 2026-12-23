@@ -14,6 +14,10 @@ input:
         Ingested WSIData stores and their aligned tissue masks.
         Structure: [ val(meta), path(slide), path(tissue_mask) ]
       pattern: "*.zarr"
+  - ch_tiles:
+      type: file
+      description: Reference grids in tuples of metadata and store paths.
+      pattern: "*.tiles.zarr"
   - method:
       type: string
       description: "Stain normalization method: macenko, reinhard, or vahadane."
@@ -27,10 +31,14 @@ output:
         Normalized WSIData stores with reference provenance in the attributes.
         Structure: [ val(meta), path(slide) ]
       pattern: "*.normalized.zarr"
+  - multiqc_files:
+      type: file
+      description: Slide and tile color changes for MultiQC.
+      pattern: "*_mqc.json"
   - previews:
       type: file
-      description: JPEG previews for visual inspection.
-      pattern: "*.jpg"
+      description: PNG previews for visual inspection.
+      pattern: "*.png"
 
 authors:
   - "@nictru"

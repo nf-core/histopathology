@@ -21,7 +21,7 @@
 
 ## Introduction
 
-**nf-core/histopathology** processes whole-slide images to detect tissue, assess slide and tile quality, and optionally segment cells and extract embeddings. Compare slides in the [MultiQC report](docs/output.md#multiqc), inspect individual [JPEG previews](docs/output.md#slide-previews), and explore the results in a [WSIData store](docs/output.md#per-slide-wsidata) for each slide.
+**nf-core/histopathology** processes whole-slide images to detect tissue, assess slide and tile quality, and optionally segment cells and extract embeddings. Compare slides in the [MultiQC report](docs/output.md#multiqc), inspect individual [PNG previews](docs/output.md#slide-previews), and explore the results in a [WSIData store](docs/output.md#per-slide-wsidata) for each slide.
 
 ![nf-core/histopathology metro map](docs/images/metro_map.svg)
 

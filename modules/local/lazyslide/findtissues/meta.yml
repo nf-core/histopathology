@@ -44,10 +44,15 @@ output:
           description: Binary mask on the detection grid, method, pixel calibration and slide dimensions.
           pattern: "*.tissue.npz"
   previews:
-    - "${mask_prefix}.tissue.jpg":
+    - "${mask_prefix}.tissue.png":
         type: file
         description: Tissue mask overlaid on the original slide.
-        pattern: "*.jpg"
+        pattern: "*.png"
+  multiqc_files:
+    - "${mask_prefix}.tissue_*_mqc.json":
+        type: file
+        description: MultiQC bar plot of tissue and background area and table of mask measurements.
+        pattern: "*_mqc.json"
   versions:
     - versions.yml:
         type: file

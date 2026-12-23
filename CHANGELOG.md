@@ -13,7 +13,7 @@ Initial release of nf-core/histopathology, created with the [nf-core](https://nf
 
 ### `Changed`
 
-- [#8](https://github.com/nf-core/histopathology/issues/8) Compare tissue masks, GrandQC artifact areas, tile score distributions, and stain changes across slides in MultiQC. Slide previews, including tissue domain maps, now live in `02_quality_control/previews/`.
+- [#8](https://github.com/nf-core/histopathology/issues/8) Compare tissue masks, GrandQC artifact areas, tile score distributions, and stain changes across slides with MultiQC bar charts, tables, and boxplots. PNG previews, including tissue domain maps, now live in `02_quality_control/previews/`.
 - H-optimus, QuiltNet and ResNet50 use 224 px tiles by default. Set `grid.tile_px` to 256 for these encoders to recover the previous field of view.
 
 ### `Fixed`

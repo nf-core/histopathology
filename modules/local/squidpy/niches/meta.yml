@@ -44,10 +44,10 @@ output:
         description: Niche assignment counts and an optional cell-type composition heatmap.
         pattern: "*_mqc.json"
   previews:
-    - "${prefix}.cell_niches*.jpg":
+    - "${prefix}.cell_niches*.png":
         type: file
         description: Niche map and representative crops named by niche number and level-0 origin.
-        pattern: "*.jpg"
+        pattern: "*.png"
   versions:
     - versions.yml:
         type: file

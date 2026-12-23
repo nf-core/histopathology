@@ -39,10 +39,10 @@ output:
           description: SpatialData store with the original instance polygons, predicted cell types, and probabilities.
           pattern: "*.cytoformer.zarr"
   previews:
-    - "${prefix}.cytoformer.jpg":
+    - "${prefix}.cytoformer.png":
         type: file
         description: Class-colored instance masks on a crop from the original slide.
-        pattern: "*.jpg"
+        pattern: "*.png"
   versions:
     - versions.yml:
         type: file

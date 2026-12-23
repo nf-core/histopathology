@@ -45,10 +45,10 @@ output:
         description: Region counts and tissue areas by slide and encoder.
         pattern: "*.tissue_regions_mqc.json"
   previews:
-    - "${prefix}.${tile_model}.tissue_regions.jpg":
+    - "${prefix}.${tile_model}.tissue_regions.png":
         type: file
         description: Tissue region polygons overlaid on the original slide.
-        pattern: "*.jpg"
+        pattern: "*.png"
   versions:
     - versions.yml:
         type: file

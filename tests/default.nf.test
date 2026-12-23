@@ -39,7 +39,10 @@ nextflow_pipeline {
             def metrics = path("$outputDir/08_multiqc/multiqc_data/multiqc_data.json").json.report_saved_raw_data
             def masks = metrics.multiqc_histopathology_tissue_metrics_plot
             def areas = metrics.multiqc_histopathology_slide_qc_areas_plot
+            def coverage = metrics.multiqc_histopathology_tissue_coverage_plot
+            def artifacts = metrics.multiqc_histopathology_slide_qc_coverage_plot
             assert masks.size() == 2 && areas.size() == 2
+            assert !metrics.containsKey('multiqc_histopathology_tissue_agreement_plot')
             ['brightness', 'contrast', 'sharpness', 'saturation'].each { metric ->
                 def scores = metrics["multiqc_histopathology_tile_qc_${metric}_plot"]
                 assert scores.keySet().sort() == ['sample-1', 'sample-2']
@@ -48,10 +51,14 @@ nextflow_pipeline {
 
             def fragment_names = ['sample-1', 'sample-2'].collectMany { sample ->
                 assert masks["${sample} · otsu"]['Tissue (%)'] > 0
+                assert coverage["${sample} · otsu"].Tissue == masks["${sample} · otsu"]['Tissue (mm²)']
+                assert artifacts[sample].Fold == areas[sample]['Fold (%)']
                 assert areas[sample]['Fold (%)'] >= 0 && areas[sample]['Fold (%)'] <= 100
                 assert areas[sample]['Out of Focus (mm²)'] >= 0
                 ['otsu.tissue', 'tileqc', 'grandqc', 'instanseg.cells'].each { stage ->
-                    def preview = path("$outputDir/02_quality_control/previews/${sample}.${stage}.jpg")
+                    def preview = path("$outputDir/02_quality_control/previews/${sample}.${stage}.png")
+                    def signature = preview.toFile().withInputStream { it.readNBytes(8).encodeHex().toString() }
+                    assert signature == '89504e470d0a1a0a'
                     assert javax.imageio.ImageIO.read(preview.toFile()).width > 0
                 }
                 def slide = "$outputDir/10_wsidata/${sample}.zarr"
@@ -144,7 +151,7 @@ nextflow_pipeline {
         }
     }
 
-    test("Publish optional overlays separately and summarize each slide once") {
+    test("Publish optional PNG previews and compare tissue masks once per slide") {
         tag "stub"
         options "-stub-run"
 
@@ -165,14 +172,14 @@ nextflow_pipeline {
 
         then {
             assert workflow.success
-            assert workflow.trace.tasks().count { it.name.contains(':SPATIALDATA_QCSUMMARY (') } == 2
+            assert workflow.trace.tasks().count { it.name.contains(':NUMPY_TISSUEAGREEMENT (') } == 2
             def previews = new File("${outputDir}/02_quality_control/previews").list().sort()
             def stages = [
                 'otsu.tissue', 'entropy.tissue', 'tileqc', 'grandqc', 'normalized',
                 'classpose.cells', 'classpose.cell_types', 'classpose.cell_niches',
                 'classpose.cell_niches.1.x0.y0', 'resnet50.tissue_domains', 'resnet50.tissue_regions',
             ]
-            assert previews == ['first', 'second'].collectMany { sample -> stages.collect { sample + '.' + it + '.jpg' } }.sort()
+            assert previews == ['first', 'second'].collectMany { sample -> stages.collect { sample + '.' + it + '.png' } }.sort()
             assert !new File("${outputDir}/01_preprocessing").exists()
         }
     }
@@ -197,6 +204,7 @@ nextflow_pipeline {
 
         then {
             assert workflow.success
+            assert !workflow.trace.tasks().any { it.name.contains(':NUMPY_TISSUEAGREEMENT (') }
             def tasks = workflow.trace.tasks().collect { it.name.tokenize(':').last() }
             assert tasks.count { it.startsWith('LAZYSLIDE_TILETISSUES (') } == 2
             assert tasks.count { it.startsWith('LAZYSLIDE_TILEQC (') } == 2

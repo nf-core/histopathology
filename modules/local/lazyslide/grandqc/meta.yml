@@ -38,10 +38,15 @@ output:
           description: SpatialData store with the number of tiles scored, artifact counts by class, and artifact polygons when detected.
           pattern: "*.grandqc.zarr"
   previews:
-    - "${prefix}.grandqc.jpg":
+    - "${prefix}.grandqc.png":
         type: file
         description: GrandQC artifact overlay.
-        pattern: "*.jpg"
+        pattern: "*.png"
+  multiqc_files:
+    - "${prefix}.slide_qc_*_mqc.json":
+        type: file
+        description: GrandQC artifact coverage bar plot and per-class areas for MultiQC.
+        pattern: "*_mqc.json"
   versions:
     - versions.yml:
         type: file

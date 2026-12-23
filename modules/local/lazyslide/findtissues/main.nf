@@ -14,7 +14,8 @@ process LAZYSLIDE_FINDTISSUES {
     output:
     tuple val(meta), path("${mask_prefix}.tissue.zarr"), val(method), emit: mask
     tuple val(meta), path("${mask_prefix}.tissue.npz"), emit: qc_mask
-    path "${mask_prefix}.tissue.jpg", emit: previews
+    path "${mask_prefix}.tissue.png", emit: previews
+    path "${mask_prefix}.tissue_*_mqc.json", arity: '2', emit: multiqc_files
     path "versions.yml", emit: versions, topic: versions
 
     when:
@@ -39,7 +40,8 @@ process LAZYSLIDE_FINDTISSUES {
     mask_prefix = "${prefix}.${method}"
     """
     mkdir '${mask_prefix}.tissue.zarr'
-    touch '${mask_prefix}.tissue.jpg' '${mask_prefix}.tissue.npz'
+    touch '${mask_prefix}.tissue.png' '${mask_prefix}.tissue.npz'
+    touch '${mask_prefix}.tissue_metrics_mqc.json' '${mask_prefix}.tissue_coverage_mqc.json'
     echo '{}' > versions.yml
     """
 }

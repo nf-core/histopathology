@@ -23,7 +23,7 @@ process LAZYSLIDE_CELLS {
 
     output:
     tuple val(meta), path("${prefix}.${model}.cells.zarr"), emit: cells
-    path "${prefix}.${model}.*.jpg", emit: previews, optional: true
+    path "${prefix}.${model}.*.png", emit: previews, optional: true
     path "versions.yml", emit: versions, topic: versions
 
     when:
@@ -43,11 +43,11 @@ process LAZYSLIDE_CELLS {
     stub:
     prefix = task.ext.prefix ?: "${meta.id}"
     def class_preview = model in ['classpose', 'histoplus', 'nulite']
-        ? "touch '${prefix}.${model}.cell_types.jpg'"
+        ? "touch '${prefix}.${model}.cell_types.png'"
         : ''
     """
     mkdir '${prefix}.${model}.cells.zarr'
-    touch '${prefix}.${model}.cells.jpg'
+    touch '${prefix}.${model}.cells.png'
     ${class_preview}
     echo '{}' > versions.yml
     """

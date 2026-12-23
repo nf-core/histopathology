@@ -1,7 +1,7 @@
 .DS_Store
 **/*.zarr/**
 **/*.h5ad
-02_quality_control/previews/*.jpg
+02_quality_control/previews/*.png
 03_segmentation/*.csv
 04_cell_types/*.csv
 07_cell_features/*.csv
