@@ -39,8 +39,12 @@ output:
       pattern: "*.grandqc.zarr"
   - multiqc_files:
       type: file
-      description: Per-module MultiQC custom content.
+      description: GrandQC artifact plots, tile counts and tile score boxplots for MultiQC.
       pattern: "*_mqc.json"
+  - previews:
+      type: file
+      description: PNG previews for visual inspection.
+      pattern: "*.png"
 
 authors:
   - "@nictru"

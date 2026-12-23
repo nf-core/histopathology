@@ -13,7 +13,8 @@ process LAZYSLIDE_TILEQC {
 
     output:
     tuple val(meta), path("${prefix}.${method}.zarr"), emit: tiles
-    path "${prefix}.${method}_mqc.json", emit: multiqc_files
+    path "${prefix}.${method}.png", emit: previews, optional: true
+    path "${prefix}.${method}.*_mqc.json", arity: '1..*', emit: multiqc_files
     path "versions.yml", emit: versions, topic: versions
 
     when:
@@ -39,7 +40,8 @@ process LAZYSLIDE_TILEQC {
     }
     """
     mkdir '${prefix}.${method}.zarr'
-    touch '${prefix}.${method}_mqc.json'
+    touch '${prefix}.${method}.png'
+    touch '${prefix}.${method}.counts_mqc.json'
     echo '{}' > versions.yml
     """
 }

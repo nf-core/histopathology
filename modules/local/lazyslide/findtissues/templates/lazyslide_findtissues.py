@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 
-import base64
 import json
 import os
-from html import escape
 from importlib.metadata import version
-from io import BytesIO
 from math import ceil
 from pathlib import Path
 
@@ -23,6 +20,7 @@ from matplotlib.colors import ListedColormap
 from matplotlib.figure import Figure
 from rasterio.features import rasterize
 from rasterio.transform import Affine
+from scipy import ndimage
 from spatialdata import SpatialData, read_zarr
 from spatialdata._io import write_labels
 from spatialdata.models import Image2DModel, Labels2DModel
@@ -33,35 +31,6 @@ from zarr.storage import FsspecStore
 matplotlib.use("Agg")
 
 REPORT_EDGE = 640
-
-
-def write_multiqc(
-    filename, *, kind, section, description, sample, figure=None, note=""
-):
-    html = ""
-    if figure is not None:
-        output = BytesIO()
-        figure.savefig(
-            output, format="jpeg", dpi=110, pil_kwargs={"quality": 85, "optimize": True}
-        )
-        image = base64.b64encode(output.getvalue()).decode("ascii")
-        alt = escape(f"{section} for {sample}", quote=True)
-        html = (
-            '<div class="mqc-custom-content-image">'
-            f'<img src="data:image/jpeg;base64,{image}" alt="{alt}" /></div>'
-        )
-    if note:
-        html += f"<p>{escape(note)}</p>"
-    payload = {
-        "id": Path(filename).stem.removesuffix("_mqc"),
-        "parent_id": f"histopathology_{kind}",
-        "parent_name": section,
-        "parent_description": description,
-        "section_name": sample,
-        "plot_type": "image" if figure is not None else "html",
-        "data": html,
-    }
-    Path(filename).write_text(json.dumps(payload), encoding="utf-8")
 
 
 IMAGE = "wsi"
@@ -177,6 +146,61 @@ def labels_for_level(mask, level):
     )
 
 
+def mask_metrics(mask, slide_mm2):
+    mask = np.asarray(mask, dtype=bool)
+    fraction = float(mask.mean())
+    # Complementary connectivity prevents a diagonal contact from joining both regions and holes.
+    regions = ndimage.label(mask, structure=np.ones((3, 3)))[1]
+    holes = ndimage.label(np.pad(~mask, 1, constant_values=True))[1] - 1
+    return {
+        "Tissue (mm²)": slide_mm2 * fraction,
+        "Non-tissue (mm²)": slide_mm2 * (1 - fraction),
+        "Tissue (%)": 100 * fraction,
+        "Regions": regions,
+        "Holes": holes,
+    }
+
+
+def report_tissue(prefix, sample, method, mask, slide_mm2):
+    row = mask_metrics(mask, slide_mm2)
+    label = f"{sample} · {method}"
+    parent = {"parent_id": "histopathology_tissue", "parent_name": "Tissue masks"}
+    coverage = {
+        **parent,
+        "id": "histopathology_tissue_coverage",
+        "section_name": "Tissue and background",
+        "plot_type": "bargraph",
+        "pconfig": {
+            "id": "histopathology_tissue_coverage_plot",
+            "title": "Tissue and background",
+            "hide_zero_cats": False,
+            "ylab": "Slide area",
+            "ysuffix": " mm²",
+            "cpswitch_counts_label": "Area (mm²)",
+        },
+        "data": {label: {"Tissue": row["Tissue (mm²)"], "Non-tissue": row["Non-tissue (mm²)"]}},
+    }
+    metrics = {
+        **parent,
+        "id": "histopathology_tissue_metrics",
+        "section_name": "Tissue coverage and topology",
+        "description": "Areas scale the detection mask to the calibrated slide. Regions use 8-connected tissue and holes are enclosed 4-connected background.",
+        "plot_type": "table",
+        "pconfig": {
+            "id": "histopathology_tissue_metrics_plot",
+            "title": "Tissue coverage and topology",
+            "no_violin": True,
+        },
+        "headers": {
+            column: {"title": column, "format": "{:,.0f}" if column in ("Regions", "Holes") else "{:.4g}"}
+            for column in row
+        },
+        "data": {label: row},
+    }
+    Path(f"{prefix}.tissue_coverage_mqc.json").write_text(json.dumps(coverage, allow_nan=False))
+    Path(f"{prefix}.tissue_metrics_mqc.json").write_text(json.dumps(metrics, allow_nan=False))
+
+
 method = "${method}"
 slide = read_zarr("source.zarr")
 image = slide.images[IMAGE]
@@ -227,17 +251,20 @@ ax.imshow(
     interpolation="nearest",
 )
 ax.set_axis_off()
-write_multiqc(
-    "${mask_prefix}.tissue_mqc.json",
-    kind="tissue",
-    section="Tissue masks",
-    description="Tissue segmentation masks overlaid on the original slides.",
-    sample="${meta.id}" + f" · {method}",
-    figure=figure,
-    note="" if mask.any() else "No tissue detected.",
+mpp = float(slide.attrs["ingestion"]["mpp"])
+slide_mm2 = levels[0].sizes["y"] * levels[0].sizes["x"] * (mpp / 1000) ** 2
+report_tissue("${mask_prefix}", "${meta.id}", method, mask, slide_mm2)
+# Agreement uses the same small detection grid as the per-method measurements.
+np.savez_compressed(
+    "${mask_prefix}.tissue.npz",
+    method=method,
+    mask=mask,
+    mpp=mpp,
+    slide_shape=(levels[0].sizes["y"], levels[0].sizes["x"]),
 )
+figure.savefig("${mask_prefix}.tissue.png", dpi=110)
 
-packages = ["lazyslide", "matplotlib", "spatialdata", "wsidata"]
+packages = ["lazyslide", "matplotlib", "scipy", "spatialdata", "wsidata"]
 if method not in ("otsu", "entropy"):
     packages.extend(["lazyslide-models", "torch"])
 versions = {name: version(name) for name in packages}

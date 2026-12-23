@@ -23,6 +23,10 @@ input:
         type: directory
         description: SpatialData store with a binary tissue label under the wsi_tissue key.
         pattern: "*.tissue.zarr"
+    - tiles:
+        type: directory
+        description: Reference tile grid for per-tile color change, or an empty list when fitting.
+        pattern: "*.tiles.zarr"
   - fitted_reference:
       type: file
       description: Fitted stain statistics used in apply mode. Pass an empty list in fit mode.
@@ -51,10 +55,15 @@ output:
           type: directory
           description: Normalized WSIData store with fitted reference provenance in its attributes.
           pattern: "*.normalized.zarr"
-  multiqc_files:
-    - "${prefix}.normalized_mqc.json":
+  previews:
+    - "${prefix}.normalized.png":
         type: file
-        description: Original and normalized slide comparison.
+        description: Matched original and normalized slide thumbnails.
+        pattern: "*.png"
+  multiqc_files:
+    - "${prefix}.normalization_*_mqc.json":
+        type: file
+        description: Slide-level RGB change and optional per-tile boxplot for MultiQC in apply mode.
         pattern: "*_mqc.json"
   versions:
     - "versions.yml":

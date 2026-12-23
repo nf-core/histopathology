@@ -21,7 +21,7 @@ process LAZYSLIDE_SPATIALDOMAIN {
 
     output:
     tuple val(meta), path("${prefix}.${tile_model}.tissue_domains.zarr"), emit: domains
-    path "*_mqc.json", emit: multiqc_files
+    path "${prefix}.${tile_model}.tissue_domains.png", emit: previews, optional: true
     path "versions.yml", emit: versions, topic: versions
 
     when:
@@ -42,7 +42,7 @@ process LAZYSLIDE_SPATIALDOMAIN {
     prefix = task.ext.prefix ?: "${meta.id}"
     """
     mkdir '${prefix}.${tile_model}.tissue_domains.zarr'
-    echo '{}' > '${prefix}.${tile_model}.tissue_domains_mqc.json'
+    touch '${prefix}.${tile_model}.tissue_domains.png'
     echo '{}' > versions.yml
     """
 }

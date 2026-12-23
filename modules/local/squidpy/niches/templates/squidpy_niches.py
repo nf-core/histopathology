@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 
-import base64
 import json
 import os
-from html import escape
 from importlib.metadata import version
-from io import BytesIO
 from pathlib import Path
 
 os.environ["NUMBA_NUM_THREADS"] = "${task.cpus}"
@@ -101,12 +98,7 @@ def classify_neighborhoods(adata, radius, resolution):
     return labels, degrees, profiles, ""
 
 
-def image_tag(jpeg, alt):
-    data = base64.b64encode(jpeg.getvalue()).decode("ascii")
-    return f'<img src="data:image/jpeg;base64,{data}" alt="{escape(alt, quote=True)}" style="max-width:100%;height:auto">'
-
-
-def report_images(image, adata, groups, colors, crop_px):
+def save_previews(prefix, image, adata, groups, colors, crop_px):
     levels = (
         [level.image for level in image.children.values()]
         if isinstance(image, DataTree)
@@ -135,13 +127,8 @@ def report_images(image, adata, groups, colors, crop_px):
     )
     ax.set(xlim=(0, width), ylim=(height, 0))
     ax.set_axis_off()
-    output = BytesIO()
-    figure.savefig(
-        output, format="jpeg", dpi=120, pil_kwargs={"quality": 85, "optimize": True}
-    )
-    overlay = image_tag(output, "Spatial cell niches overlaid on the original slide")
+    figure.savefig(f"{prefix}.cell_niches.png", dpi=120)
 
-    crops = []
     crop_w, crop_h = min(crop_px, width), min(crop_px, height)
     for name, positions in groups.items():
         profiles = adata.X[positions]
@@ -152,18 +139,12 @@ def report_images(image, adata, groups, colors, crop_px):
         crop = base.isel(y=slice(y, y + crop_h), x=slice(x, x + crop_w))
         thumbnail = Image.fromarray(crop.transpose("y", "x", "c").values).convert("RGB")
         thumbnail.thumbnail((220, 220), Image.Resampling.LANCZOS)
-        output = BytesIO()
-        thumbnail.save(output, format="JPEG", quality=85, optimize=True)
-        crop_html = image_tag(output, f"Representative crop for {name}")
-        color = matplotlib.colors.to_hex(colors[name])
-        crops.append(
-            f'<figure>{crop_html}<figcaption style="border-bottom:4px solid {color}">'
-            f"{name} · x={x:,}, y={y:,}</figcaption></figure>"
-        )
-    return overlay + '<div class="d-flex flex-wrap gap-3">' + "".join(crops) + "</div>"
+        index = name.split()[-1]
+        thumbnail.save(f"{prefix}.cell_niches.{index}.x{x}.y{y}.png")
 
 
-def write_report(prefix, title, note, image, adata, radius, mpp):
+def write_report(prefix, title, image, adata, metadata, mpp):
+    radius = metadata["radius_um"]
     common = {
         "parent_id": SECTION,
         "parent_name": "Spatial cell niches",
@@ -180,16 +161,19 @@ def write_report(prefix, title, note, image, adata, radius, mpp):
         }
     overview = {
         **common,
-        "id": f"{prefix}.cell_niches.overview",
-        "section_name": f"{title} · Map and crops",
-        "plot_type": "html",
-        "data": f"<p>{escape(note)}</p>" if note else "",
+        "id": "histopathology_cell_niches_overview",
+        "section_name": "Niche assignments",
+        "plot_type": "table",
+        "pconfig": {"id": "histopathology_cell_niches_counts", "title": "Niche assignments", "no_violin": True},
+        "data": {
+            title: {
+                "Classified": metadata["classified_instances"],
+                "Assigned": metadata["assigned_instances"],
+                "Niches": metadata["niche_count"],
+            }
+        },
     }
     if groups:
-        assigned = adata.obs["niche"].notna().sum()
-        overview["data"] += (
-            f"<p>{assigned:,} of {adata.n_obs:,} classified instances assigned to a niche.</p>"
-        )
         palette = (
             matplotlib.colormaps["tab20"].colors[::2]
             + matplotlib.colormaps["tab20"].colors[1::2]
@@ -198,7 +182,7 @@ def write_report(prefix, title, note, image, adata, radius, mpp):
             palette = matplotlib.colormaps["turbo"](np.linspace(0, 1, len(groups)))
         colors = dict(zip(groups, palette))
         crop_px = int(np.clip(4 * radius / mpp, 64, 1024))
-        overview["data"] += report_images(image, adata, groups, colors, crop_px)
+        save_previews(prefix, image, adata, groups, colors, crop_px)
         heatmap_id = f"{prefix}.cell_niches.composition"
         composition = {
             **common,
@@ -352,7 +336,7 @@ for table_name, output_table in spatial_data.tables.items():
     )
 zarr.consolidate_metadata(zarr_store)
 with dask.config.set(scheduler="threads", num_workers=CPUS):
-    write_report(prefix, title, note, slide.images["wsi"], table, radius, mpp)
+    write_report(prefix, title, slide.images["wsi"], table, metadata, mpp)
 versions = {
     name: version(name)
     for name in ("squidpy", "igraph", "spatialdata", "anndata", "matplotlib")

@@ -7,7 +7,7 @@ nextflow_process {
     tag "modules_local"
     tag "lazyslide/spatialdomain"
 
-    test("Emit separate domain maps and MultiQC plots for each encoder") {
+    test("Emit separate domain maps and PNG previews for each encoder") {
         options "-stub-run"
 
         when {
@@ -27,7 +27,7 @@ nextflow_process {
         then {
             assert process.success
             def maps = process.out.domains.collect { meta, store -> [meta.id, path(store).fileName.toString()] }.sort { it[1] }
-            def plots = process.out.multiqc_files.collect { path(it).fileName.toString() }.sort()
+            def plots = process.out.previews.collect { path(it).fileName.toString() }.sort()
             assert maps.size() == 2
             assert plots.size() == 2
             assert snapshot(maps, plots).match()

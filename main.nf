@@ -83,6 +83,7 @@ workflow NFCORE_HISTOPATHOLOGY {
     tissue_domains    = HISTOPATHOLOGY.out.tissue_domains    // channel: [ val(meta), path(domain_store) ]
     tissue_regions    = HISTOPATHOLOGY.out.tissue_regions    // channel: [ val(meta), path(region_store) ]
     qupath_project    = HISTOPATHOLOGY.out.qupath_project  // channel: path(project_directory)
+    previews          = HISTOPATHOLOGY.out.previews          // channel: path(preview)
     multiqc_report    = HISTOPATHOLOGY.out.multiqc_report    // channel: /path/to/multiqc_report.html
 }
 /*
@@ -133,9 +134,14 @@ workflow {
 
     publish:
     tiles = NFCORE_HISTOPATHOLOGY.out.tiles
+    previews = NFCORE_HISTOPATHOLOGY.out.previews
 }
 
 output {
+    previews {
+        path '02_quality_control/previews'
+    }
+
     tiles {
         path '01_preprocessing/tiles'
         enabled params.save_intermediates.toString().toBoolean()

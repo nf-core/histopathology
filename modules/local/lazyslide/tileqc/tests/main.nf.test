@@ -67,13 +67,24 @@ nextflow_process {
 
         then {
             assert process.success
-            def previews = process.out.multiqc_files.collect { path(it).json }.sort { it.section_name }
-            assert previews*.section_name == ['blank · Image metrics', 'tissue · Image metrics']
-            assert previews*.parent_id.unique() == ['histopathology_tile_qc']
-            assert previews*.plot_type == ['html', 'image']
+            assert process.out.previews.collect { path(it).fileName.toString() } == ['tissue.tileqc.png']
+            assert javax.imageio.ImageIO.read(path(process.out.previews[0]).toFile()).width > 0
+            def reports = process.out.multiqc_files.flatten().collectEntries { file ->
+                [(path(file).fileName.toString()): path(file).json]
+            }
+            assert reports.size() == 6
+            assert reports['blank.tileqc.counts_mqc.json'].data['blank · Image metrics'].Tiles == 0
+            assert reports['tissue.tileqc.counts_mqc.json'].data['tissue · Image metrics'].Tiles > 0
+            ['brightness', 'contrast', 'saturation', 'sharpness'].each { metric ->
+                def plot = reports["tissue.tileqc.${metric}_mqc.json"]
+                assert plot.plot_type == 'boxplot'
+                def stats = plot.data.tissue
+                assert stats.min <= stats.q1 && stats.q1 <= stats.median && stats.median <= stats.q3 && stats.q3 <= stats.max
+            }
             def results = process.out.tiles.sort { it[0].id }.collect { meta, store ->
                 def attrs = path(path(store).resolve('zarr.json').toString()).json.attributes
                 assert attrs.tile_qc.method == 'tileqc'
+                assert attrs.tile_qc.metrics == (meta.id == 'blank' ? [] : ['brightness', 'contrast', 'saturation', 'sharpness'])
                 def shapes = java.nio.file.Files.isDirectory(path(store).resolve('shapes/tiles'))
                 [meta.id, shapes]
             }
@@ -84,6 +95,7 @@ nextflow_process {
 
     ['focuslitenn', 'pathprofilerqc'].each { method ->
         test("Select the ${method} model") {
+            tag "stub"
             options "-stub-run"
 
             when {
@@ -104,6 +116,7 @@ nextflow_process {
                 assert meta.id == 'sample'
                 def name = path(store).fileName.toString()
                 assert name == "sample.${method}.zarr"
+                assert process.out.multiqc_files.flatten().collect { path(it).fileName.toString() } == ["sample.${method}.counts_mqc.json".toString()]
                 assert snapshot(name).match()
             }
         }

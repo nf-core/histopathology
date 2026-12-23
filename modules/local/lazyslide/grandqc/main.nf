@@ -13,7 +13,8 @@ process LAZYSLIDE_GRANDQC {
 
     output:
     tuple val(meta), path("${prefix}.grandqc.zarr"), emit: artifacts
-    path "${prefix}.grandqc_mqc.json", emit: multiqc_files
+    path "${prefix}.grandqc.png", emit: previews
+    path "${prefix}.slide_qc_*_mqc.json", arity: '2', emit: multiqc_files
     path "versions.yml", emit: versions, topic: versions
 
     when:
@@ -36,7 +37,8 @@ process LAZYSLIDE_GRANDQC {
     }
     """
     mkdir '${prefix}.grandqc.zarr'
-    touch '${prefix}.grandqc_mqc.json'
+    touch '${prefix}.grandqc.png'
+    touch '${prefix}.slide_qc_areas_mqc.json' '${prefix}.slide_qc_coverage_mqc.json'
     echo '{}' > versions.yml
     """
 }

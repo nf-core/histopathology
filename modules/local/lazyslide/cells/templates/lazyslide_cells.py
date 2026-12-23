@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 
-import base64
 import json
 import os
-from html import escape
 from importlib.metadata import version
 from inspect import signature
-from io import BytesIO
 from pathlib import Path
 
 os.environ.setdefault("HF_HOME", str(Path(".huggingface").resolve()))
@@ -29,35 +26,6 @@ from zarr.storage import FsspecStore
 matplotlib.use("Agg")
 
 CELLPOSE_MODELS = {"cellpose", "classpose"}
-
-
-def write_multiqc(
-    filename, *, kind, section, description, sample, figure=None, note=""
-):
-    html = ""
-    if figure is not None:
-        output = BytesIO()
-        figure.savefig(
-            output, format="jpeg", dpi=110, pil_kwargs={"quality": 85, "optimize": True}
-        )
-        image = base64.b64encode(output.getvalue()).decode("ascii")
-        alt = escape(f"{section} for {sample}", quote=True)
-        html = (
-            '<div class="mqc-custom-content-image">'
-            f'<img src="data:image/jpeg;base64,{image}" alt="{alt}" /></div>'
-        )
-    if note:
-        html += f"<p>{escape(note)}</p>"
-    payload = {
-        "id": Path(filename).stem.removesuffix("_mqc"),
-        "parent_id": f"histopathology_{kind}",
-        "parent_name": section,
-        "parent_description": description,
-        "section_name": sample,
-        "plot_type": "image" if figure is not None else "html",
-        "data": html,
-    }
-    Path(filename).write_text(json.dumps(payload), encoding="utf-8")
 
 
 class InferenceOptions(torch.nn.Module):
@@ -150,7 +118,6 @@ def instance_crop(wsi, shapes):
         wsi.reader.get_region(x, y, width, height),
         (x, x + width, y + height, y),
         shapes.iloc[indices],
-        f"{len(shapes):,} instances slide-wide. Crop origin: x={x:,}, y={y:,} (level 0 pixels).",
     )
 
 
@@ -248,35 +215,19 @@ for shape_name, output_shapes in spatial_data.shapes.items():
 zarr.consolidate_metadata(zarr_store)
 
 instances = shapes.get(shape_key)
-figure, note = (None, "No instances detected.")
 if instances is not None and not instances.empty:
     original = open_wsi(read_zarr("original.zarr"), image_key="wsi")
-    image, extent, cropped, note = instance_crop(original, instances)
+    image, extent, cropped = instance_crop(original, instances)
     figure = plot_instances(image, extent, cropped)
+    figure.savefig("${prefix}.${model}.cells.png", dpi=110)
     if "class" in cropped and instances["class"].notna().any():
         class_names = [
             label for label in segmenter.classes if label.casefold() != "background"
         ]
         palette = matplotlib.colormaps["tab20"].colors
         class_colors = dict(zip(class_names, (*palette[::2], *palette[1::2])))
-        write_multiqc(
-            "${prefix}.${model}.cell_types_mqc.json",
-            kind="cell_types",
-            section="Cell type segmentation",
-            description="Instance masks colored by predicted cell type on crops of the original slides.",
-            sample="${meta.id}" + f" · {name}",
-            figure=plot_instances(image, extent, cropped, class_colors),
-            note=note,
-        )
-write_multiqc(
-    "${prefix}.${model}.cells_mqc.json",
-    kind="segmentation",
-    section="Segmentation masks",
-    description="Cell or nucleus masks overlaid on detail crops from the original slides.",
-    sample="${meta.id}" + f" · {name}",
-    figure=figure,
-    note=note,
-)
+        classified = plot_instances(image, extent, cropped, class_colors)
+        classified.savefig("${prefix}.${model}.cell_types.png", dpi=110)
 
 packages = [
     "geopandas",

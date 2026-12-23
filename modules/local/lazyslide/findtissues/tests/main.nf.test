@@ -51,19 +51,19 @@ nextflow_process {
 
         then {
             assert process.success
-            def previews = process.out.multiqc_files.collect { path(it).json }.sort { it.section_name }
-            assert previews*.section_name == ['blank · entropy', 'blank · grandqc-tissue', 'blank · otsu', 'tissue · entropy', 'tissue · grandqc-tissue', 'tissue · otsu']
-            previews.each { preview ->
-                assert preview.parent_id == 'histopathology_tissue'
-                assert preview.plot_type == 'image'
-                assert preview.data.contains('data:image/jpeg;base64,')
-                if (preview.section_name.startsWith('blank')) {
-                    assert preview.data.contains('No tissue detected.')
-                }
+            def previews = process.out.previews.collectEntries { [(path(it).fileName.toString()): path(it)] }
+            assert previews.size() == 6
+            def reports = process.out.multiqc_files.flatten().collectEntries { file ->
+                [(path(file).fileName.toString()): path(file).json]
             }
-            def image_data = (previews.find { it.section_name == 'tissue · otsu' }.data =~ /data:image\/jpeg;base64,([^"]+)/)
-            assert image_data.find()
-            def image = javax.imageio.ImageIO.read(new ByteArrayInputStream(image_data.group(1).decodeBase64()))
+            assert reports.size() == 12
+            assert process.out.qc_mask.size() == 6
+            process.out.qc_mask.each { meta, mask ->
+                def filename = path(mask).fileName.toString()
+                assert filename.startsWith(meta.id + '.')
+                assert previews.containsKey(filename.replace('.npz', '.png'))
+            }
+            def image = javax.imageio.ImageIO.read(previews['tissue.otsu.tissue.png'].toFile())
             def center = new java.awt.Color(image.getRGB(image.width.intdiv(2), image.height.intdiv(2)))
             def background = new java.awt.Color(image.getRGB(image.width.intdiv(10), image.height.intdiv(10)))
             assert Math.abs(center.red - 125) < 10
@@ -74,6 +74,17 @@ nextflow_process {
             assert process.out.mask.size() == 6
             def results = process.out.mask.sort { it[0].id }.collect { meta, mask, method ->
                 assert path(mask).fileName.toString() == "${meta.id}.${method}.tissue.zarr"
+                def label = "${meta.id} · ${method}"
+                def metrics = reports["${meta.id}.${method}.tissue_metrics_mqc.json"].data[label]
+                def coverage = reports["${meta.id}.${method}.tissue_coverage_mqc.json"]
+                assert coverage.plot_type == 'bargraph'
+                assert coverage.data[label].Tissue == metrics['Tissue (mm²)']
+                assert Math.abs(metrics['Tissue (mm²)'] + metrics['Non-tissue (mm²)'] - 0.02025) < 1e-8
+                if (meta.id == 'blank') {
+                    assert metrics.Regions == 0 && metrics.Holes == 0 && metrics['Tissue (%)'] == 0
+                } else if (method == 'otsu') {
+                    assert metrics.Regions > 0 && metrics['Tissue (%)'] > 0 && metrics['Tissue (%)'] < 100
+                }
                 def root = path(path(mask).resolve('zarr.json').toString()).json
                 assert root.attributes.tissue_detection.method == method
                 def labels = path(mask).resolve('labels/wsi_tissue')

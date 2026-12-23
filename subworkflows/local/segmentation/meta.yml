@@ -41,9 +41,13 @@ output:
         Per-slide agreement scores when two or more methods run.
         Structure: [ val(meta), path(agreement_csv) ]
       pattern: "*.segmentation_agreement.csv"
+  - previews:
+      type: file
+      description: Segmentation and cell-type crops for slides with detections.
+      pattern: "*.png"
   - multiqc_files:
       type: file
-      description: Per-module MultiQC custom content.
+      description: Numeric segmentation agreement heatmaps when comparing models.
       pattern: "*_mqc.json"
 
 authors:

@@ -1,0 +1,15 @@
+{
+    "Compare tissue and blank detection masks": {
+        "content": [
+            [
+                "blank",
+                "tissue"
+            ]
+        ],
+        "timestamp": "2026-12-23T16:20:25.572997",
+        "meta": {
+            "nf-test": "0.9.4",
+            "nextflow": "26.10.7"
+        }
+    }
+}

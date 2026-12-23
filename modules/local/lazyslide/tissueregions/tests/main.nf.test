@@ -27,6 +27,7 @@ nextflow_process {
             assert process.success
             def stores = process.out.regions.collect { meta, store -> [meta.id, path(store).fileName.toString()] }
             def plots = process.out.multiqc_files.collect { path(it).fileName.toString() }
+            assert path(process.out.previews[0]).fileName.toString() == 'sample.resnet50.tissue_regions.png'
             assert snapshot(stores, plots).match()
         }
     }

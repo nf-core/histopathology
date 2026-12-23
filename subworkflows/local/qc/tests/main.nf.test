@@ -30,11 +30,18 @@ nextflow_workflow {
 
         then {
             assert workflow.success
+            assert workflow.out.previews.collect { path(it).fileName.toString() }.sort() == [
+                'sample.focuslitenn.png',
+                'sample.grandqc.png',
+                'sample.pathprofilerqc.png',
+                'sample.tileqc.png',
+            ]
             assert workflow.out.multiqc_files.collect { path(it).fileName.toString() }.sort() == [
-                'sample.focuslitenn_mqc.json',
-                'sample.grandqc_mqc.json',
-                'sample.pathprofilerqc_mqc.json',
-                'sample.tileqc_mqc.json',
+                'sample.focuslitenn.counts_mqc.json',
+                'sample.pathprofilerqc.counts_mqc.json',
+                'sample.slide_qc_areas_mqc.json',
+                'sample.slide_qc_coverage_mqc.json',
+                'sample.tileqc.counts_mqc.json',
             ]
             def tasks = workflow.trace.tasks().countBy { it.name.tokenize(':').last().tokenize(' ').first() }
             assert tasks == [

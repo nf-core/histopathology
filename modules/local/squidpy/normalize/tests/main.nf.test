@@ -6,6 +6,7 @@ nextflow_process {
     tag "modules"
     tag "modules_local"
     tag "lazyslide/findtissues"
+    tag "lazyslide/tiletissues"
     tag "squidpy/normalize"
     tag "wsidata/ingest"
 
@@ -44,7 +45,8 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = WSIDATA_INGEST.out.slide.join(LAZYSLIDE_FINDTISSUES.out.mask.map { meta, mask, _method -> [meta, mask] })
+                def masks = LAZYSLIDE_FINDTISSUES.out.mask.map { meta, mask, _method -> [meta, mask, []] }
+                input[0] = WSIDATA_INGEST.out.slide.join(masks)
                 input[1] = []
                 input[2] = 'reinhard'
                 input[3] = true
@@ -55,6 +57,7 @@ nextflow_process {
         then {
             assert process.success
             assert process.out.slide.isEmpty()
+            assert process.out.previews.isEmpty()
             assert process.out.multiqc_files.isEmpty()
             def (meta, reference) = process.out.reference[0]
             assert meta.id == 'reference'
@@ -106,6 +109,17 @@ nextflow_process {
                     """
                 }
             }
+            run("LAZYSLIDE_TILETISSUES") {
+                script "../../../lazyslide/tiletissues/main.nf"
+                process {
+                    """
+                    def masks = LAZYSLIDE_FINDTISSUES.out.mask.map { meta, mask, _method -> [meta, mask] }
+                    def slides_with_masks = WSIDATA_INGEST.out.slide.join(masks)
+                    input[0] = slides_with_masks
+                    input[1] = [[tile_px: 64, mpp: 0.5, overlap: 0.25, background_fraction: 0.3]]
+                    """
+                }
+            }
         }
 
         when {
@@ -113,7 +127,8 @@ nextflow_process {
                 """
                 def reference_path = java.nio.file.Files.createTempFile('squidpy-reference', '.json')
                 reference_path.toFile().text = '{"reference_sample":"reference","fit":{"method":"reinhard","mu":[8.5,0.2,0.1],"sigma":[0.25,0.08,0.06]}}'
-                input[0] = WSIDATA_INGEST.out.slide.join(LAZYSLIDE_FINDTISSUES.out.mask.map { meta, mask, _method -> [meta, mask] })
+                def tiles = LAZYSLIDE_TILETISSUES.out.tiles.map { meta, store, _grid -> [meta, store] }
+                input[0] = slides_with_masks.join(tiles)
                 input[1] = reference_path
                 input[2] = 'reinhard'
                 input[3] = false
@@ -124,11 +139,18 @@ nextflow_process {
         then {
             assert process.success
             assert process.out.reference.isEmpty()
-            def previews = process.out.multiqc_files.collect { path(it).json }.sort { it.section_name }
-            assert previews*.section_name == ['blank', 'tissue']
-            assert previews*.parent_id.unique() == ['histopathology_normalization']
-            assert previews*.plot_type.unique() == ['image']
-            assert previews[0].data.contains('Normalization skipped because no tissue was detected.')
+            def reports = process.out.multiqc_files.flatten().collectEntries { file ->
+                [(path(file).fileName.toString()): path(file).json]
+            }
+            assert reports['blank.normalization_slide_mqc.json'].data.blank.Applied == 0
+            assert !reports.containsKey('blank.normalization_tiles_mqc.json')
+            def slide_metrics = reports['tissue.normalization_slide_mqc.json'].data.tissue
+            assert slide_metrics.Applied == 1 && slide_metrics.Tiles > 0 && slide_metrics['Mean absolute RGB change'] > 0
+            def stats = reports['tissue.normalization_tiles_mqc.json'].data.tissue
+            assert stats.min <= stats.q1 && stats.q1 <= stats.median && stats.median <= stats.q3 && stats.q3 <= stats.max
+            def previews = process.out.previews.collect { path(it) }
+            assert previews.collect { it.fileName.toString() }.sort() == ['blank.normalized.png', 'tissue.normalized.png']
+            assert previews.every { javax.imageio.ImageIO.read(it.toFile()).width > 0 }
             def results = process.out.slide.sort { it[0].id }.collect { meta, slide ->
                 assert path(slide).fileName.toString() == "${meta.id}.normalized.zarr"
                 assert java.nio.file.Files.isDirectory(path(slide).resolve('images/wsi'))

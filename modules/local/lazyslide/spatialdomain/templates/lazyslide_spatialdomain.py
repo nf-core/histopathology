@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 
-import base64
 import json
 import os
-from html import escape
 from importlib.metadata import version
-from io import BytesIO
 from pathlib import Path
 
 os.environ["MPLBACKEND"] = "Agg"
@@ -72,7 +69,7 @@ def assign_domains(wsi, feature_key, resolution):
     return ""
 
 
-def overlay(wsi):
+def overlay(wsi, filename):
     figure, ax = plt.subplots(figsize=(8, 6), layout="constrained")
     pl.tiles(
         wsi,
@@ -88,16 +85,8 @@ def overlay(wsi):
     )
     ax.set_title("")
     ax.set_axis_off()
-    output = BytesIO()
-    figure.savefig(
-        output, format="jpeg", dpi=135, pil_kwargs={"quality": 88, "optimize": True}
-    )
+    figure.savefig(filename, dpi=135)
     plt.close(figure)
-    image = base64.b64encode(output.getvalue()).decode("ascii")
-    return (
-        '<div class="mqc-custom-content-image">'
-        f'<img src="data:image/jpeg;base64,{image}" alt="Tissue domains overlaid on the original slide" /></div>'
-    )
 
 
 sample = "${meta.id}"
@@ -115,7 +104,6 @@ if tile_info["model"] != tile_model:
 shapes = {}
 attrs = {}
 domain_count = 0
-image = ""
 note = "No eligible tiles."
 if tile_count:
     feature_key = f"{tile_model}_tiles"
@@ -140,7 +128,7 @@ if tile_count:
     wsi.attrs["tile_spec"] = store.attrs["tile_spec"]
     with threadpool_limits(limits=int("${task.cpus}")):
         note = assign_domains(wsi, feature_key, resolution)
-        image = overlay(wsi)
+        overlay(wsi, f"{prefix}.{tile_model}.tissue_domains.png")
     shapes["tiles"] = wsi.shapes["tiles"]
     domain_count = int(shapes["tiles"]["domain"].nunique())
     attrs["tile_spec"] = store.attrs["tile_spec"]
@@ -165,22 +153,6 @@ for shape_name, output_shapes in spatial_data.shapes.items():
     # SpatialData requires a local group handle for the GeoParquet sidecar.
     write_shapes(output_shapes, zarr.open_group(output_path / shape_path, mode="r+"))
 zarr.consolidate_metadata(zarr_store)
-domain_label = "domain" if domain_count == 1 else "domains"
-tile_label = "tile" if tile_count == 1 else "tiles"
-summary = f"{domain_count:,} {domain_label} across {tile_count:,} {tile_label}. {note}".strip()
-payload = {
-    "id": output,
-    "parent_id": "histopathology_tissue_domains",
-    "parent_name": "Tissue domains",
-    "parent_description": (
-        "Clusters of spatially smoothed tile embeddings overlaid on the original slides. "
-        "Domain labels are assigned independently for each slide and encoder."
-    ),
-    "section_name": f"{sample} · {tile_model}",
-    "plot_type": "image" if image else "html",
-    "data": f"{image}<p>{escape(summary)}</p>",
-}
-Path(f"{output}_mqc.json").write_text(json.dumps(payload), encoding="utf-8")
 packages = ("igraph", "lazyslide", "matplotlib", "scanpy", "spatialdata", "wsidata")
 versions = {package: version(package) for package in packages}
 Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))

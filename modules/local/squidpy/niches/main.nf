@@ -23,6 +23,7 @@ process SQUIDPY_NICHES {
     output:
     tuple val(meta), path("${prefix}.cell_niches.zarr"), emit: niches
     path "${prefix}.cell_niches.*_mqc.json", arity: '1..2', emit: multiqc_files
+    path "${prefix}.cell_niches*.png", emit: previews, optional: true
     path "versions.yml", emit: versions, topic: versions
 
     when:
@@ -41,6 +42,7 @@ process SQUIDPY_NICHES {
     prefix = task.ext.prefix ?: instances.name.replaceFirst(/(\.cells)?\.zarr$/, '')
     """
     mkdir '${prefix}.cell_niches.zarr'
+    touch '${prefix}.cell_niches.png' '${prefix}.cell_niches.1.x0.y0.png'
     echo '{}' > '${prefix}.cell_niches.overview_mqc.json'
     echo '{}' > '${prefix}.cell_niches.composition_mqc.json'
     echo '{}' > versions.yml

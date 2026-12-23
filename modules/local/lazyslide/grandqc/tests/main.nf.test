@@ -26,6 +26,11 @@ nextflow_process {
             assert process.success
             def (meta, store) = process.out.artifacts[0]
             assert meta.id == 'sample'
+            assert path(process.out.previews[0]).fileName.toString() == 'sample.grandqc.png'
+            assert process.out.multiqc_files.flatten().collect { path(it).fileName.toString() }.sort() == [
+                'sample.slide_qc_areas_mqc.json',
+                'sample.slide_qc_coverage_mqc.json',
+            ]
             assert snapshot(path(store).fileName.toString()).match()
         }
     }

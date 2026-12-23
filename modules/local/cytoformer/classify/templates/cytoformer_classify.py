@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 
-import base64
 import json
 import os
-from html import escape
 from importlib.metadata import version
-from io import BytesIO
 from pathlib import Path
 
 os.environ.setdefault("HF_HOME", str(Path(".huggingface").resolve()))
@@ -177,89 +174,57 @@ def plot_classes(wsi, instances, classes):
     ax.set(xlim=(x, x + width), ylim=(y + height, y))
     ax.set_axis_off()
 
-    output = BytesIO()
-    figure.savefig(output, format="jpeg", dpi=110, pil_kwargs={"quality": 85})
-    return base64.b64encode(output.getvalue()).decode("ascii")
+    return figure
 
 
-def write_multiqc(prefix, sample, source_model, organ, count, image=None):
-    name = f"{sample} · {source_model} · CytoFormer ({organ})"
-    if image is None:
-        html = "<p>No instances detected.</p>"
-    else:
-        alt = escape(f"CytoFormer cell types for {name}", quote=True)
-        html = (
-            '<div class="mqc-custom-content-image">'
-            f'<img src="data:image/jpeg;base64,{image}" alt="{alt}" /></div>'
-            f"<p>{count:,} classified instances slide-wide.</p>"
-        )
-    payload = {
-        "id": f"{prefix}.cytoformer",
-        "parent_id": "histopathology_cell_types",
-        "parent_name": "Cell type segmentation",
-        "parent_description": "Instance masks colored by predicted cell type on crops of the original slides.",
-        "section_name": name,
-        "plot_type": "image" if image is not None else "html",
-        "data": html,
-    }
-    Path(f"{prefix}.cytoformer_mqc.json").write_text(json.dumps(payload), encoding="utf-8")
+method_options = json.loads(r"""${options_json}""")
+if unknown := method_options.keys() - {"batch_size"}:
+    raise ValueError(f"Unsupported CytoFormer options: {', '.join(sorted(unknown))}.")
+batch_size = method_options.get("batch_size", 16)
+if type(batch_size) is not int or batch_size < 1:
+    raise ValueError("CytoFormer batch_size must be a positive integer.")
 
+prefix = "${prefix}"
+organ = "${organ}"
+segmentation = read_zarr("${instances}")
+shape_key = "nuclei" if "nuclei" in segmentation.shapes else "cells"
+instances = segmentation.shapes.get(shape_key)
+count = len(instances) if instances is not None else 0
+device = torch.device("${task.accelerator ? 'cuda' : 'cpu'}")
 
-def main():
-    method_options = json.loads(r"""${options_json}""")
-    if unknown := method_options.keys() - {"batch_size"}:
-        raise ValueError(f"Unsupported CytoFormer options: {', '.join(sorted(unknown))}.")
-    batch_size = method_options.get("batch_size", 16)
-    if type(batch_size) is not int or batch_size < 1:
-        raise ValueError("CytoFormer batch_size must be a positive integer.")
+if count:
+    if device.type == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CytoFormer requested CUDA, but no CUDA device is visible.")
+    torch.set_num_threads(int("${task.cpus}"))
+    wsi = open_wsi(read_zarr("original.zarr"), image_key="wsi")
+    classes = classify(instances, wsi, organ, device, batch_size=batch_size)
+    figure = plot_classes(wsi, instances, classes)
+    figure.savefig(f"{prefix}.cytoformer.png", dpi=110)
 
-    prefix = "${prefix}"
-    organ = "${organ}"
-    segmentation = read_zarr("${instances}")
-    source_model = segmentation.attrs["segmentation"]["model"]
-    shape_key = "nuclei" if "nuclei" in segmentation.shapes else "cells"
-    instances = segmentation.shapes.get(shape_key)
-    count = len(instances) if instances is not None else 0
-    device = torch.device("${task.accelerator ? 'cuda' : 'cpu'}")
-    image = None
-
-    if count:
-        if device.type == "cuda" and not torch.cuda.is_available():
-            raise RuntimeError("CytoFormer requested CUDA, but no CUDA device is visible.")
-        torch.set_num_threads(int("${task.cpus}"))
-        wsi = open_wsi(read_zarr("original.zarr"), image_key="wsi")
-        classes = classify(instances, wsi, organ, device, batch_size=batch_size)
-        image = plot_classes(wsi, instances, classes)
-
-    segmentation.attrs["cell_typing"] = {
-        "model": "cytoformer",
-        "organ": organ,
-        "device": device.type,
-        "checkpoint_revision": MODEL_REVISION,
-        "instance_count": count,
-    }
-    if method_options:
-        segmentation.attrs["cell_typing"]["method_options"] = method_options
-    output_path = Path(f"{prefix}.cytoformer.zarr")
-    zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})
-    root = zarr.create_group(store=zarr_store, zarr_format=3)
-    segmentation.write_attrs(zarr_group=root)
-    for shape_name, output_shapes in segmentation.shapes.items():
-        shape_path = f"shapes/{shape_name}"
-        root.require_group(shape_path)
-        # SpatialData requires a local group handle for the GeoParquet sidecar.
-        write_shapes(output_shapes, zarr.open_group(output_path / shape_path, mode="r+"))
-    zarr.consolidate_metadata(zarr_store)
-    write_multiqc(prefix, "${meta.id}", source_model, organ, count, image)
-    versions = {
-        "CytoFormer": MODEL_REVISION,
-        **{
-            name: version(name)
-            for name in ("lazyslide", "spatialdata", "timm", "torch", "wsidata")
-        },
-    }
-    Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))
-
-
-if __name__ == "__main__":
-    main()
+segmentation.attrs["cell_typing"] = {
+    "model": "cytoformer",
+    "organ": organ,
+    "device": device.type,
+    "checkpoint_revision": MODEL_REVISION,
+    "instance_count": count,
+}
+if method_options:
+    segmentation.attrs["cell_typing"]["method_options"] = method_options
+output_path = Path(f"{prefix}.cytoformer.zarr")
+zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})
+root = zarr.create_group(store=zarr_store, zarr_format=3)
+segmentation.write_attrs(zarr_group=root)
+for shape_name, output_shapes in segmentation.shapes.items():
+    shape_path = f"shapes/{shape_name}"
+    root.require_group(shape_path)
+    # SpatialData requires a local group handle for the GeoParquet sidecar.
+    write_shapes(output_shapes, zarr.open_group(output_path / shape_path, mode="r+"))
+zarr.consolidate_metadata(zarr_store)
+versions = {
+    "CytoFormer": MODEL_REVISION,
+    **{
+        name: version(name)
+        for name in ("lazyslide", "spatialdata", "timm", "torch", "wsidata")
+    },
+}
+Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))

@@ -1,0 +1,102 @@
+nextflow_process {
+    name "Test CUSTOM_TISSUEAGREEMENT"
+    script "../main.nf"
+    process "CUSTOM_TISSUEAGREEMENT"
+
+    tag "modules"
+    tag "modules_local"
+    tag "custom/tissueagreement"
+    tag "wsidata/ingest"
+    tag "lazyslide/findtissues"
+
+    test("Compare tissue and blank detection masks") {
+        setup {
+            run("WSIDATA_INGEST") {
+                script "../../../wsidata/ingest/main.nf"
+                process {
+                    """
+                    def image = new java.awt.image.BufferedImage(300, 270, java.awt.image.BufferedImage.TYPE_INT_RGB)
+                    def blank = new java.awt.image.BufferedImage(240, 180, java.awt.image.BufferedImage.TYPE_INT_RGB)
+                    def graphics = blank.createGraphics()
+                    graphics.setColor(java.awt.Color.WHITE)
+                    graphics.fillRect(0, 0, blank.width, blank.height)
+                    graphics.dispose()
+                    (0..<image.height).each { y ->
+                        (0..<image.width).each { x ->
+                            def color = (x > 30 && x < 269 && y > 30 && y < 239)
+                                ? new java.awt.Color(140 + (x + y * 3) % 90, 20 + (x * 4 + y) % 110, 120 + (x * 3 + y * 7) % 90)
+                                : java.awt.Color.WHITE
+                            image.setRGB(x, y, color.getRGB())
+                        }
+                    }
+                    def tissue_path = java.nio.file.Files.createTempFile('agreement-tissue', '.tif')
+                    def blank_path = java.nio.file.Files.createTempFile('agreement-blank', '.tif')
+                    assert javax.imageio.ImageIO.write(image, 'tiff', tissue_path.toFile())
+                    assert javax.imageio.ImageIO.write(blank, 'tiff', blank_path.toFile())
+                    input[0] = channel.of(
+                        [[id: 'tissue'], tissue_path, [], 0.5],
+                        [[id: 'blank'], blank_path, [], 0.5],
+                    )
+                    """
+                }
+            }
+            run("LAZYSLIDE_FINDTISSUES") {
+                script "../../../lazyslide/findtissues/main.nf"
+                process {
+                    """
+                    def samples = WSIDATA_INGEST.out.slide
+                        .combine(channel.of('otsu', 'entropy'))
+                        .multiMap { meta, slide, method ->
+                            data: tuple(meta, slide)
+                            settings: method
+                        }
+                    input[0] = samples.data
+                    input[1] = samples.settings
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = LAZYSLIDE_FINDTISSUES.out.qc_mask.groupTuple(size: 2)
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            def reports = process.out.multiqc_files.collectEntries { meta, file ->
+                assert path(file).fileName.toString() == "${meta.id}.tissue_agreement_mqc.json"
+                assert path(file).json.plot_type == 'table'
+                [(meta.id): path(file).json.data]
+            }
+            assert reports.blank['blank · entropy vs otsu'].Dice == 1
+            def dice = reports.tissue['tissue · entropy vs otsu'].Dice
+            assert dice >= 0 && dice <= 1
+            assert snapshot(reports.keySet().sort()).match()
+        }
+    }
+
+    test("Compare two detection masks without other QC inputs") {
+        tag "stub"
+        options "-stub-run"
+
+        when {
+            process {
+                """
+                def masks = ['otsu', 'entropy'].collect { java.nio.file.Files.createTempFile(it, '.tissue.npz') }
+                input[0] = [[id: 'sample'], masks]
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            def (meta, file) = process.out.multiqc_files[0]
+            assert meta.id == 'sample'
+            assert path(file).fileName.toString() == 'sample.tissue_agreement_mqc.json'
+        }
+    }
+}
