@@ -172,7 +172,7 @@ nextflow_pipeline {
 
         then {
             assert workflow.success
-            assert workflow.trace.tasks().count { it.name.contains(':NUMPY_TISSUEAGREEMENT (') } == 2
+            assert workflow.trace.tasks().count { it.name.contains(':TISSUEAGREEMENT (') } == 2
             def previews = new File("${outputDir}/02_quality_control/previews").list().sort()
             def stages = [
                 'otsu.tissue', 'entropy.tissue', 'tileqc', 'grandqc', 'normalized',
@@ -204,7 +204,7 @@ nextflow_pipeline {
 
         then {
             assert workflow.success
-            assert !workflow.trace.tasks().any { it.name.contains(':NUMPY_TISSUEAGREEMENT (') }
+            assert !workflow.trace.tasks().any { it.name.contains(':TISSUEAGREEMENT (') }
             def tasks = workflow.trace.tasks().collect { it.name.tokenize(':').last() }
             assert tasks.count { it.startsWith('LAZYSLIDE_TILETISSUES (') } == 2
             assert tasks.count { it.startsWith('LAZYSLIDE_TILEQC (') } == 2

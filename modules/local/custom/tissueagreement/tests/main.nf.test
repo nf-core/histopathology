@@ -1,11 +1,11 @@
 nextflow_process {
-    name "Test NUMPY_TISSUEAGREEMENT"
+    name "Test CUSTOM_TISSUEAGREEMENT"
     script "../main.nf"
-    process "NUMPY_TISSUEAGREEMENT"
+    process "CUSTOM_TISSUEAGREEMENT"
 
     tag "modules"
     tag "modules_local"
-    tag "numpy/tissueagreement"
+    tag "custom/tissueagreement"
     tag "wsidata/ingest"
     tag "lazyslide/findtissues"
 

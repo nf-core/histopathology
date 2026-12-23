@@ -1,4 +1,4 @@
-process NUMPY_TISSUEAGREEMENT {
+process CUSTOM_TISSUEAGREEMENT {
     tag "${meta.id}"
     label 'process_low'
 
@@ -22,7 +22,7 @@ process NUMPY_TISSUEAGREEMENT {
     if (!(prefix ==~ /[A-Za-z0-9_][A-Za-z0-9_.-]*/)) {
         error("Unsafe output prefix: ${prefix}")
     }
-    template('numpy_tissueagreement.py')
+    template('custom_tissueagreement.py')
 
     stub:
     prefix = task.ext.prefix ?: meta.id

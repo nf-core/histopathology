@@ -6,7 +6,7 @@
 include { WSIDATA_INGEST         } from '../modules/local/wsidata/ingest/main'
 include { WSIDATA_EXTEND         } from '../modules/local/wsidata/extend/main'
 include { LAZYSLIDE_FINDTISSUES   } from '../modules/local/lazyslide/findtissues/main'
-include { NUMPY_TISSUEAGREEMENT  } from '../modules/local/numpy/tissueagreement/main'
+include { CUSTOM_TISSUEAGREEMENT as TISSUEAGREEMENT } from '../modules/local/custom/tissueagreement/main'
 include { LAZYSLIDE_TILETISSUES   } from '../modules/local/lazyslide/tiletissues/main'
 include { check_method_options } from './model_requirements'
 include { QC                     } from '../subworkflows/local/qc/main'
@@ -131,8 +131,8 @@ workflow HISTOPATHOLOGY {
     def ch_previews = LAZYSLIDE_FINDTISSUES.out.previews.mix(QC.out.previews)
     def ch_multiqc_files = LAZYSLIDE_FINDTISSUES.out.multiqc_files.mix(QC.out.multiqc_files)
     if (tissue_methods.size() > 1) {
-        NUMPY_TISSUEAGREEMENT(LAZYSLIDE_FINDTISSUES.out.qc_mask.groupTuple(size: tissue_methods.size(), sort: true))
-        ch_multiqc_files = ch_multiqc_files.mix(NUMPY_TISSUEAGREEMENT.out.multiqc_files.map { _meta, file -> file })
+        TISSUEAGREEMENT(LAZYSLIDE_FINDTISSUES.out.qc_mask.groupTuple(size: tissue_methods.size(), sort: true))
+        ch_multiqc_files = ch_multiqc_files.mix(TISSUEAGREEMENT.out.multiqc_files.map { _meta, file -> file })
     }
 
     def ch_fragments = LAZYSLIDE_FINDTISSUES.out.mask

@@ -80,7 +80,7 @@ class TestMetrics(unittest.TestCase):
         Path("masks").mkdir()
         for method, mask in {"a": [1, 1], "b": [0, 1], "c": [0, 0], "d": [0, 0]}.items():
             np.savez(f"masks/{method}.npz", mask=[mask], method=method, slide_shape=(1, 2), mpp=0.5)
-        run_template("numpy/tissueagreement")
+        run_template("custom/tissueagreement")
         scores = json.loads(Path("slide.tissue_agreement_mqc.json").read_text())["data"]
         self.assertEqual(len(scores), 6)
         self.assertAlmostEqual(scores["slide · a vs b"]["Dice"], 2 / 3)
@@ -91,13 +91,13 @@ class TestMetrics(unittest.TestCase):
         Path("masks").mkdir()
         np.savez("masks/a.npz", mask=[[1]], method="a", slide_shape=(1, 2), mpp=0.5)
         with self.assertRaisesRegex(ValueError, "at least two"):
-            run_template("numpy/tissueagreement")
+            run_template("custom/tissueagreement")
         np.savez("masks/b.npz", mask=[[1, 0]], method="b", slide_shape=(1, 2), mpp=0.5)
         with self.assertRaisesRegex(ValueError, "detection grid"):
-            run_template("numpy/tissueagreement")
+            run_template("custom/tissueagreement")
         np.savez("masks/b.npz", mask=[[1]], method="a", slide_shape=(1, 2), mpp=0.5)
         with self.assertRaisesRegex(ValueError, "Duplicate"):
-            run_template("numpy/tissueagreement")
+            run_template("custom/tissueagreement")
 
     def test_clip_and_union_artifacts_within_each_class(self):
         write_slide(np.zeros((3, 10, 10), dtype=np.uint8))

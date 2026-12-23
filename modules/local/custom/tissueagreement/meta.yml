@@ -1,4 +1,4 @@
-name: numpy_tissueagreement
+name: custom_tissueagreement
 description: Calculate pairwise Dice agreement between tissue masks on a common detection grid.
 keywords:
   - histology
@@ -63,6 +63,6 @@ containers:
       https: https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/10/10fab86be5866f380cc77ca60100b7708ac0544bc27bfa721161aa57fabb3e60/data
   conda:
     linux/amd64:
-      lock_file: modules/local/numpy/tissueagreement/.conda-lock/linux_amd64-bd-828f4b768b768b34_1.txt
+      lock_file: modules/local/custom/tissueagreement/.conda-lock/linux_amd64-bd-828f4b768b768b34_1.txt
     linux/arm64:
-      lock_file: modules/local/numpy/tissueagreement/.conda-lock/linux_arm64-bd-ea3a6496c3ed35cd_1.txt
+      lock_file: modules/local/custom/tissueagreement/.conda-lock/linux_arm64-bd-ea3a6496c3ed35cd_1.txt
