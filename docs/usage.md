@@ -335,6 +335,15 @@ You can also supply a run name to resume a specific run: `-resume [run-name]`. U
 
 Specify the path to a specific config file (this is a core Nextflow command). See the [nf-core website documentation](https://nf-co.re/usage/configuration) for more information.
 
+For CPU runs from a local checkout, use the generated config for your container engine to select prebuilt ARM64 images where available.
+
+```bash
+nextflow -c conf/containers_docker_arm64.config run . -profile docker --input samplesheet.csv --outdir results
+```
+
+For Singularity or Apptainer, use `-c conf/containers_singularity_https_arm64.config` with `-profile singularity` or `-profile apptainer`.
+Omit these configs when using the `gpu` profile because they override the CUDA images with CPU images.
+
 ## Custom configuration
 
 ### Resource requests
