@@ -137,13 +137,12 @@ def extend_slide(original, destination, sample, fragments):
     zarr.consolidate_metadata(output.store)
 
 
-if __name__ == "__main__":
-    ad.settings.allow_write_nullable_strings = True
-    extend_slide(
-        Path("base/original.zarr"),
-        Path("${prefix}.zarr"),
-        "${meta.id}",
-        Path("fragments").glob("*"),
-    )
-    versions = {name: version(name) for name in ("spatialdata", "anndata", "zarr")}
-    Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))
+ad.settings.allow_write_nullable_strings = True
+extend_slide(
+    Path("base/original.zarr"),
+    Path("${prefix}.zarr"),
+    "${meta.id}",
+    Path("fragments").glob("*"),
+)
+versions = {name: version(name) for name in ("spatialdata", "anndata", "zarr")}
+Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))

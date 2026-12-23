@@ -15,6 +15,7 @@ import matplotlib
 import numpy as np
 import zarr
 from dask_image.ndinterp import affine_transform
+from lazyslide import open_wsi, pp, seg
 from matplotlib.colors import ListedColormap
 from matplotlib.figure import Figure
 from rasterio.features import rasterize
@@ -79,8 +80,6 @@ def padded_grandqc():
 
 
 def detect_mask(slide, full_level, pixels, method):
-    from lazyslide import open_wsi, pp, seg
-
     shape = pixels.shape[1:]
     if not np.ptp(pixels, axis=(1, 2)).any():
         return np.zeros(shape, dtype=np.uint8)
@@ -202,72 +201,71 @@ def report_tissue(prefix, sample, method, mask, slide_mm2):
     Path(f"{prefix}.tissue_metrics_mqc.json").write_text(json.dumps(metrics, allow_nan=False))
 
 
-if __name__ == "__main__":
-    method = "${method}"
-    slide = read_zarr("source.zarr")
-    image = slide.images[IMAGE]
-    levels = (
-        [level.image for level in image.children.values()]
-        if isinstance(image, DataTree)
-        else [image]
-    )
-    with dask.config.set(scheduler="threads", num_workers=int("${task.cpus}")):
-        preview = preview_pixels(levels)
-        mask = detect_mask(slide, levels[0], preview, method)
-        labels = labels_for_level(mask, levels[0])
-        if len(levels) > 1:
-            # Squidpy samples at the coarsest level and applies the mask at full resolution.
-            labels = DataTree.from_dict(
-                {
-                    "scale0": labels.to_dataset(name="image"),
-                    "scale1": labels_for_level(mask, levels[-1]).to_dataset(name="image"),
-                }
-            )
-        detection = {"method": method, "has_tissue": bool(mask.any())}
-        if method == "otsu":
-            detection["channel"] = "saturation"
-        attrs = {"tissue_detection": detection}
-        output = "${mask_prefix}.tissue.zarr"
-        output_path = Path(output)
-        zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})
-        root = zarr.create_group(store=zarr_store, zarr_format=3)
-        SpatialData(attrs=attrs).write_attrs(zarr_group=root)
-        write_labels(
-            labels,
-            root,
-            TISSUE,
-            storage_options={"chunks": (256, 256), "shards": (2048, 2048)},
+method = "${method}"
+slide = read_zarr("source.zarr")
+image = slide.images[IMAGE]
+levels = (
+    [level.image for level in image.children.values()]
+    if isinstance(image, DataTree)
+    else [image]
+)
+with dask.config.set(scheduler="threads", num_workers=int("${task.cpus}")):
+    preview = preview_pixels(levels)
+    mask = detect_mask(slide, levels[0], preview, method)
+    labels = labels_for_level(mask, levels[0])
+    if len(levels) > 1:
+        # Squidpy samples at the coarsest level and applies the mask at full resolution.
+        labels = DataTree.from_dict(
+            {
+                "scale0": labels.to_dataset(name="image"),
+                "scale1": labels_for_level(mask, levels[-1]).to_dataset(name="image"),
+            }
         )
-        zarr.consolidate_metadata(zarr_store)
-
-    step = ceil(max(mask.shape) / REPORT_EDGE)
-    figure = Figure(figsize=(6, 5), layout="constrained")
-    ax = figure.subplots()
-    ax.imshow(preview[:, ::step, ::step].transpose(1, 2, 0), interpolation="nearest")
-    ax.imshow(
-        mask[::step, ::step],
-        cmap=ListedColormap(["none", "#22a699"]),
-        vmin=0,
-        vmax=1,
-        alpha=0.4,
-        interpolation="nearest",
+    detection = {"method": method, "has_tissue": bool(mask.any())}
+    if method == "otsu":
+        detection["channel"] = "saturation"
+    attrs = {"tissue_detection": detection}
+    output = "${mask_prefix}.tissue.zarr"
+    output_path = Path(output)
+    zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})
+    root = zarr.create_group(store=zarr_store, zarr_format=3)
+    SpatialData(attrs=attrs).write_attrs(zarr_group=root)
+    write_labels(
+        labels,
+        root,
+        TISSUE,
+        storage_options={"chunks": (256, 256), "shards": (2048, 2048)},
     )
-    ax.set_axis_off()
-    mpp = float(slide.attrs["ingestion"]["mpp"])
-    slide_mm2 = levels[0].sizes["y"] * levels[0].sizes["x"] * (mpp / 1000) ** 2
-    report_tissue("${mask_prefix}", "${meta.id}", method, mask, slide_mm2)
-    # Agreement uses the same small detection grid as the per-method measurements.
-    np.savez_compressed(
-        "${mask_prefix}.tissue.npz",
-        method=method,
-        mask=mask,
-        mpp=mpp,
-        slide_shape=(levels[0].sizes["y"], levels[0].sizes["x"]),
-    )
-    figure.savefig("${mask_prefix}.tissue.png", dpi=110)
+    zarr.consolidate_metadata(zarr_store)
 
-    packages = ["lazyslide", "matplotlib", "scipy", "spatialdata", "wsidata"]
-    if method not in ("otsu", "entropy"):
-        packages.extend(["lazyslide-models", "torch"])
-    versions = {name: version(name) for name in packages}
-    Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))
+step = ceil(max(mask.shape) / REPORT_EDGE)
+figure = Figure(figsize=(6, 5), layout="constrained")
+ax = figure.subplots()
+ax.imshow(preview[:, ::step, ::step].transpose(1, 2, 0), interpolation="nearest")
+ax.imshow(
+    mask[::step, ::step],
+    cmap=ListedColormap(["none", "#22a699"]),
+    vmin=0,
+    vmax=1,
+    alpha=0.4,
+    interpolation="nearest",
+)
+ax.set_axis_off()
+mpp = float(slide.attrs["ingestion"]["mpp"])
+slide_mm2 = levels[0].sizes["y"] * levels[0].sizes["x"] * (mpp / 1000) ** 2
+report_tissue("${mask_prefix}", "${meta.id}", method, mask, slide_mm2)
+# Agreement uses the same small detection grid as the per-method measurements.
+np.savez_compressed(
+    "${mask_prefix}.tissue.npz",
+    method=method,
+    mask=mask,
+    mpp=mpp,
+    slide_shape=(levels[0].sizes["y"], levels[0].sizes["x"]),
+)
+figure.savefig("${mask_prefix}.tissue.png", dpi=110)
+
+packages = ["lazyslide", "matplotlib", "scipy", "spatialdata", "wsidata"]
+if method not in ("otsu", "entropy"):
+    packages.extend(["lazyslide-models", "torch"])
+versions = {name: version(name) for name in packages}
+Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))

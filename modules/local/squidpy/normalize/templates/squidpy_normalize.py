@@ -13,6 +13,7 @@ import zarr
 from matplotlib.figure import Figure
 from spatialdata import SpatialData, read_zarr
 from spatialdata._io import write_image
+from squidpy.experimental import im
 from xarray import DataTree
 from zarr.storage import FsspecStore
 
@@ -135,79 +136,76 @@ def report_normalization(prefix, sample, applied, normalized):
     Path(f"{prefix}.normalization_slide_mqc.json").write_text(json.dumps(slide_table, allow_nan=False))
 
 
-if __name__ == "__main__":
-    from squidpy.experimental import im
+slide = read_zarr("source.zarr")
+mask = read_zarr("tissue.zarr")
+slide.labels[TISSUE] = mask.labels[TISSUE]
+has_tissue = mask.attrs["tissue_detection"]["has_tissue"]
+method = "${method}"
+prefix = "${prefix}"
+fit_reference = json.loads("${fit_reference}")
 
-    slide = read_zarr("source.zarr")
-    mask = read_zarr("tissue.zarr")
-    slide.labels[TISSUE] = mask.labels[TISSUE]
-    has_tissue = mask.attrs["tissue_detection"]["has_tissue"]
-    method = "${method}"
-    prefix = "${prefix}"
-    fit_reference = json.loads("${fit_reference}")
-
-    with dask.config.set(scheduler="threads", num_workers=int("${task.cpus}")):
-        if fit_reference:
-            if not has_tissue:
-                raise ValueError(
-                    "The reference slide '${sample_id}' has no detected tissue."
-                )
-            fit = im.fit_stain_reference(slide, image_key=IMAGE, method=method)
-            record = {"reference_sample": "${sample_id}", "fit": asdict(fit)}
-            Path(f"{prefix}.stain_reference.json").write_text(
-                json.dumps(record, default=np.ndarray.tolist, allow_nan=False) + chr(10)
+with dask.config.set(scheduler="threads", num_workers=int("${task.cpus}")):
+    if fit_reference:
+        if not has_tissue:
+            raise ValueError(
+                "The reference slide '${sample_id}' has no detected tissue."
             )
+        fit = im.fit_stain_reference(slide, image_key=IMAGE, method=method)
+        record = {"reference_sample": "${sample_id}", "fit": asdict(fit)}
+        Path(f"{prefix}.stain_reference.json").write_text(
+            json.dumps(record, default=np.ndarray.tolist, allow_nan=False) + chr(10)
+        )
+    else:
+        record = json.loads(Path("reference.json").read_text())
+        fit = im.StainFit(**record["fit"])
+        if fit.method != method:
+            raise ValueError(
+                f"The reference was fitted for {fit.method}, expected {method}."
+            )
+        original = slide.images[IMAGE]
+        image = original
+        if has_tissue:
+            fit.transform(
+                slide,
+                image_key=IMAGE,
+                image_key_added="normalized",
+                output_dtype=np.uint8,
+            )
+            image = slide.images["normalized"]
         else:
-            record = json.loads(Path("reference.json").read_text())
-            fit = im.StainFit(**record["fit"])
-            if fit.method != method:
-                raise ValueError(
-                    f"The reference was fitted for {fit.method}, expected {method}."
-                )
-            original = slide.images[IMAGE]
-            image = original
-            if has_tissue:
-                fit.transform(
-                    slide,
-                    image_key=IMAGE,
-                    image_key_added="normalized",
-                    output_dtype=np.uint8,
-                )
-                image = slide.images["normalized"]
-            else:
-                record["skip_reason"] = "no_tissue"
-            attrs = {**slide.attrs, "normalization": {"method": method, **record}}
-            output = f"{prefix}.normalized.zarr"
-            output_path = Path(output)
-            zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})
-            root = zarr.create_group(store=zarr_store, zarr_format=3)
-            SpatialData(attrs=attrs).write_attrs(zarr_group=root)
-            # SpatialData.write() does not expose raster storage options.
-            write_image(
-                image,
-                root.require_group(f"images/{IMAGE}"),
-                IMAGE,
-                storage_options={"chunks": (256, 256), "shards": (2048, 2048)},
-            )
-            zarr.consolidate_metadata(zarr_store)
-            report_normalization(prefix, "${sample_id}", has_tissue, root)
-            original_preview = thumbnail(original)
-            normalized_preview = (
-                thumbnail(read_zarr(output_path).images[IMAGE]) if has_tissue else original_preview
-            )
-            figure = Figure(figsize=(9, 4.5), layout="constrained")
-            axes = figure.subplots(1, 2)
-            labels = (
-                "Original",
-                f"Normalized ({method})" if has_tissue else "Original retained",
-            )
-            for ax, preview, title in zip(
-                axes, (original_preview, normalized_preview), labels
-            ):
-                ax.imshow(preview)
-                ax.set_title(title)
-                ax.set_axis_off()
-            figure.savefig(f"{prefix}.normalized.png", dpi=110)
+            record["skip_reason"] = "no_tissue"
+        attrs = {**slide.attrs, "normalization": {"method": method, **record}}
+        output = f"{prefix}.normalized.zarr"
+        output_path = Path(output)
+        zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})
+        root = zarr.create_group(store=zarr_store, zarr_format=3)
+        SpatialData(attrs=attrs).write_attrs(zarr_group=root)
+        # SpatialData.write() does not expose raster storage options.
+        write_image(
+            image,
+            root.require_group(f"images/{IMAGE}"),
+            IMAGE,
+            storage_options={"chunks": (256, 256), "shards": (2048, 2048)},
+        )
+        zarr.consolidate_metadata(zarr_store)
+        report_normalization(prefix, "${sample_id}", has_tissue, root)
+        original_preview = thumbnail(original)
+        normalized_preview = (
+            thumbnail(read_zarr(output_path).images[IMAGE]) if has_tissue else original_preview
+        )
+        figure = Figure(figsize=(9, 4.5), layout="constrained")
+        axes = figure.subplots(1, 2)
+        labels = (
+            "Original",
+            f"Normalized ({method})" if has_tissue else "Original retained",
+        )
+        for ax, preview, title in zip(
+            axes, (original_preview, normalized_preview), labels
+        ):
+            ax.imshow(preview)
+            ax.set_title(title)
+            ax.set_axis_off()
+        figure.savefig(f"{prefix}.normalized.png", dpi=110)
 
-    versions = {name: version(name) for name in ("matplotlib", "numpy", "squidpy", "spatialdata", "zarr")}
-    Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))
+versions = {name: version(name) for name in ("matplotlib", "numpy", "squidpy", "spatialdata", "zarr")}
+Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))

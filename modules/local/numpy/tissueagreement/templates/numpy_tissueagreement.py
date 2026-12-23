@@ -35,21 +35,20 @@ def tissue_agreement(sample, paths):
     return rows
 
 
-if __name__ == "__main__":
-    payload = {
-        "id": "histopathology_tissue_agreement",
-        "parent_id": "histopathology_tissue",
-        "parent_name": "Tissue masks",
-        "section_name": "Pairwise tissue agreement",
-        "description": "Dice overlap ranges from 0 to 1. Two empty masks score 1.",
-        "plot_type": "table",
-        "pconfig": {
-            "id": "histopathology_tissue_agreement_plot",
-            "title": "Pairwise tissue agreement",
-            "no_violin": True,
-        },
-        "headers": {"Dice": {"title": "Dice", "format": "{:.4g}", "min": 0, "max": 1}},
-        "data": tissue_agreement("${meta.id}", Path("masks").glob("*.npz")),
-    }
-    Path("${prefix}.tissue_agreement_mqc.json").write_text(json.dumps(payload, allow_nan=False))
-    Path("versions.yml").write_text(json.dumps({"${task.process}": {"numpy": version("numpy")}}) + chr(10))
+payload = {
+    "id": "histopathology_tissue_agreement",
+    "parent_id": "histopathology_tissue",
+    "parent_name": "Tissue masks",
+    "section_name": "Pairwise tissue agreement",
+    "description": "Dice overlap ranges from 0 to 1. Two empty masks score 1.",
+    "plot_type": "table",
+    "pconfig": {
+        "id": "histopathology_tissue_agreement_plot",
+        "title": "Pairwise tissue agreement",
+        "no_violin": True,
+    },
+    "headers": {"Dice": {"title": "Dice", "format": "{:.4g}", "min": 0, "max": 1}},
+    "data": tissue_agreement("${meta.id}", Path("masks").glob("*.npz")),
+}
+Path("${prefix}.tissue_agreement_mqc.json").write_text(json.dumps(payload, allow_nan=False))
+Path("versions.yml").write_text(json.dumps({"${task.process}": {"numpy": version("numpy")}}) + chr(10))

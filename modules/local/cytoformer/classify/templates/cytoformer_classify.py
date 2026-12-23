@@ -177,59 +177,54 @@ def plot_classes(wsi, instances, classes):
     return figure
 
 
-def main():
-    method_options = json.loads(r"""${options_json}""")
-    if unknown := method_options.keys() - {"batch_size"}:
-        raise ValueError(f"Unsupported CytoFormer options: {', '.join(sorted(unknown))}.")
-    batch_size = method_options.get("batch_size", 16)
-    if type(batch_size) is not int or batch_size < 1:
-        raise ValueError("CytoFormer batch_size must be a positive integer.")
+method_options = json.loads(r"""${options_json}""")
+if unknown := method_options.keys() - {"batch_size"}:
+    raise ValueError(f"Unsupported CytoFormer options: {', '.join(sorted(unknown))}.")
+batch_size = method_options.get("batch_size", 16)
+if type(batch_size) is not int or batch_size < 1:
+    raise ValueError("CytoFormer batch_size must be a positive integer.")
 
-    prefix = "${prefix}"
-    organ = "${organ}"
-    segmentation = read_zarr("${instances}")
-    shape_key = "nuclei" if "nuclei" in segmentation.shapes else "cells"
-    instances = segmentation.shapes.get(shape_key)
-    count = len(instances) if instances is not None else 0
-    device = torch.device("${task.accelerator ? 'cuda' : 'cpu'}")
+prefix = "${prefix}"
+organ = "${organ}"
+segmentation = read_zarr("${instances}")
+shape_key = "nuclei" if "nuclei" in segmentation.shapes else "cells"
+instances = segmentation.shapes.get(shape_key)
+count = len(instances) if instances is not None else 0
+device = torch.device("${task.accelerator ? 'cuda' : 'cpu'}")
 
-    if count:
-        if device.type == "cuda" and not torch.cuda.is_available():
-            raise RuntimeError("CytoFormer requested CUDA, but no CUDA device is visible.")
-        torch.set_num_threads(int("${task.cpus}"))
-        wsi = open_wsi(read_zarr("original.zarr"), image_key="wsi")
-        classes = classify(instances, wsi, organ, device, batch_size=batch_size)
-        figure = plot_classes(wsi, instances, classes)
-        figure.savefig(f"{prefix}.cytoformer.png", dpi=110)
+if count:
+    if device.type == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CytoFormer requested CUDA, but no CUDA device is visible.")
+    torch.set_num_threads(int("${task.cpus}"))
+    wsi = open_wsi(read_zarr("original.zarr"), image_key="wsi")
+    classes = classify(instances, wsi, organ, device, batch_size=batch_size)
+    figure = plot_classes(wsi, instances, classes)
+    figure.savefig(f"{prefix}.cytoformer.png", dpi=110)
 
-    segmentation.attrs["cell_typing"] = {
-        "model": "cytoformer",
-        "organ": organ,
-        "device": device.type,
-        "checkpoint_revision": MODEL_REVISION,
-        "instance_count": count,
-    }
-    if method_options:
-        segmentation.attrs["cell_typing"]["method_options"] = method_options
-    output_path = Path(f"{prefix}.cytoformer.zarr")
-    zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})
-    root = zarr.create_group(store=zarr_store, zarr_format=3)
-    segmentation.write_attrs(zarr_group=root)
-    for shape_name, output_shapes in segmentation.shapes.items():
-        shape_path = f"shapes/{shape_name}"
-        root.require_group(shape_path)
-        # SpatialData requires a local group handle for the GeoParquet sidecar.
-        write_shapes(output_shapes, zarr.open_group(output_path / shape_path, mode="r+"))
-    zarr.consolidate_metadata(zarr_store)
-    versions = {
-        "CytoFormer": MODEL_REVISION,
-        **{
-            name: version(name)
-            for name in ("lazyslide", "spatialdata", "timm", "torch", "wsidata")
-        },
-    }
-    Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))
-
-
-if __name__ == "__main__":
-    main()
+segmentation.attrs["cell_typing"] = {
+    "model": "cytoformer",
+    "organ": organ,
+    "device": device.type,
+    "checkpoint_revision": MODEL_REVISION,
+    "instance_count": count,
+}
+if method_options:
+    segmentation.attrs["cell_typing"]["method_options"] = method_options
+output_path = Path(f"{prefix}.cytoformer.zarr")
+zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})
+root = zarr.create_group(store=zarr_store, zarr_format=3)
+segmentation.write_attrs(zarr_group=root)
+for shape_name, output_shapes in segmentation.shapes.items():
+    shape_path = f"shapes/{shape_name}"
+    root.require_group(shape_path)
+    # SpatialData requires a local group handle for the GeoParquet sidecar.
+    write_shapes(output_shapes, zarr.open_group(output_path / shape_path, mode="r+"))
+zarr.consolidate_metadata(zarr_store)
+versions = {
+    "CytoFormer": MODEL_REVISION,
+    **{
+        name: version(name)
+        for name in ("lazyslide", "spatialdata", "timm", "torch", "wsidata")
+    },
+}
+Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))

@@ -12,7 +12,17 @@ os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 import datashader as ds
 import matplotlib
 import numpy as np
+import torch
 import zarr
+from lazyslide import open_wsi, tl
+from lazyslide_models import MODEL_REGISTRY
+from lazyslide_models.tile_prediction.cv_features import (
+    Brightness,
+    Contrast,
+    CVCompose,
+    Saturation,
+    Sharpness,
+)
 from matplotlib.figure import Figure
 from spatialdata import read_zarr
 from spatialdata._io import write_shapes
@@ -23,15 +33,6 @@ matplotlib.use("Agg")
 
 
 def tile_model(method):
-    from lazyslide_models import MODEL_REGISTRY
-    from lazyslide_models.tile_prediction.cv_features import (
-        Brightness,
-        Contrast,
-        CVCompose,
-        Saturation,
-        Sharpness,
-    )
-
     if method == "tileqc":
         return CVCompose(Brightness(), Contrast(), Sharpness(), Saturation())
 
@@ -39,9 +40,6 @@ def tile_model(method):
 
 
 def score_tiles(wsi, tiles, method):
-    import torch
-    from lazyslide import tl
-
     wsi.shapes["tiles"] = tiles.shapes["tiles"]
     wsi.attrs["tile_spec"] = tiles.attrs["tile_spec"]
     torch.set_num_threads(int("${task.cpus}"))
@@ -150,45 +148,42 @@ def report_scores(prefix, sample, method, tiles, metrics):
         Path(f"{prefix}.{method}.{metric}_mqc.json").write_text(json.dumps(plot, allow_nan=False))
 
 
-if __name__ == "__main__":
-    from lazyslide import open_wsi
+method = "${method}"
+wsi = open_wsi(read_zarr("source.zarr"), image_key="wsi")
+prefix = "${prefix}"
+tiles = read_zarr("tiles.zarr")
+metrics = []
+if "tiles" in tiles.shapes and len(tiles.shapes["tiles"]):
+    original_columns = tiles.shapes["tiles"].columns
+    scored = score_tiles(wsi, tiles, method)
+    tiles.shapes["tiles"] = scored
+    metrics = scored.columns.difference(original_columns).tolist()
+    figure = plot_scores(wsi, scored, metrics)
+    if figure is not None:
+        figure.savefig(f"{prefix}.{method}.png", dpi=110)
+report_scores(prefix, "${meta.id}", method, tiles.shapes.get("tiles"), metrics)
+tiles.attrs["tile_qc"] = {"method": method, "metrics": metrics}
+output_path = Path(f"{prefix}.{method}.zarr")
+zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})
+root = zarr.create_group(store=zarr_store, zarr_format=3)
+tiles.write_attrs(zarr_group=root)
+for shape_name, output_shapes in tiles.shapes.items():
+    shape_path = f"shapes/{shape_name}"
+    root.require_group(shape_path)
+    # SpatialData requires a local group handle for the GeoParquet sidecar.
+    write_shapes(output_shapes, zarr.open_group(output_path / shape_path, mode="r+"))
+zarr.consolidate_metadata(zarr_store)
 
-    method = "${method}"
-    wsi = open_wsi(read_zarr("source.zarr"), image_key="wsi")
-    prefix = "${prefix}"
-    tiles = read_zarr("tiles.zarr")
-    metrics = []
-    if "tiles" in tiles.shapes and len(tiles.shapes["tiles"]):
-        original_columns = tiles.shapes["tiles"].columns
-        scored = score_tiles(wsi, tiles, method)
-        tiles.shapes["tiles"] = scored
-        metrics = scored.columns.difference(original_columns).tolist()
-        figure = plot_scores(wsi, scored, metrics)
-        if figure is not None:
-            figure.savefig(f"{prefix}.{method}.png", dpi=110)
-    report_scores(prefix, "${meta.id}", method, tiles.shapes.get("tiles"), metrics)
-    tiles.attrs["tile_qc"] = {"method": method, "metrics": metrics}
-    output_path = Path(f"{prefix}.{method}.zarr")
-    zarr_store = FsspecStore.from_url(str(output_path.resolve()), storage_options={"auto_mkdir": True})
-    root = zarr.create_group(store=zarr_store, zarr_format=3)
-    tiles.write_attrs(zarr_group=root)
-    for shape_name, output_shapes in tiles.shapes.items():
-        shape_path = f"shapes/{shape_name}"
-        root.require_group(shape_path)
-        # SpatialData requires a local group handle for the GeoParquet sidecar.
-        write_shapes(output_shapes, zarr.open_group(output_path / shape_path, mode="r+"))
-    zarr.consolidate_metadata(zarr_store)
-
-    versions = {
-        name: version(name)
-        for name in (
-            "datashader",
-            "lazyslide",
-            "lazyslide-models",
-            "matplotlib",
-            "numpy",
-            "spatialdata",
-            "wsidata",
-        )
-    }
-    Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))
+versions = {
+    name: version(name)
+    for name in (
+        "datashader",
+        "lazyslide",
+        "lazyslide-models",
+        "matplotlib",
+        "numpy",
+        "spatialdata",
+        "wsidata",
+    )
+}
+Path("versions.yml").write_text(json.dumps({"${task.process}": versions}) + chr(10))
