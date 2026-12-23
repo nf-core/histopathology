@@ -229,6 +229,7 @@ nextflow_pipeline {
             params {
                 input = gridSamplesheet(0.25)
                 outdir = "$outputDir"
+                save_model_dir = "${outputDir}-models"
                 segmentation_model = 'none'
                 embedding_model = 'resnet50,virchow'
                 slide_embedding_method = 'prism,mean'
@@ -243,6 +244,10 @@ nextflow_pipeline {
             ]
             assert tasks.count { it.startsWith('LAZYSLIDE_FEATUREEXTRACTION (') } == 4
             assert !new File("${outputDir}/huggingface").exists()
+            // An empty stub revision would block a later download into the same library.
+            ['resnet50', 'virchow'].each { model ->
+                assert !new File("${outputDir}-models/${model}").list()
+            }
         }
     }
 
