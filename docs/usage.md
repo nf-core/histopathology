@@ -117,9 +117,7 @@ H-optimus, QuiltNet and ResNet50 previously used 256 px. Changing the extraction
 
 Embedding extraction uses the normalized slide when you supply a stain reference and the ingested slide when you omit it. Set `--embedding_batch_size` to change the default batch size of 16. Add the `gpu` profile for CUDA inference.
 
-ResNet50 A1 loads its default weights through timm.
-
-Registry models including UNI, UNI2, GigaPath, and GigaPath-Flash load their weights through [LazySlide’s model registry](https://lazyslide.readthedocs.io/en/v0.13.0/avail_models.html). For gated weights, request access to the model and set the `HF_TOKEN` Nextflow secret. Workers need network access to the upstream model repositories. By default, each task caches downloaded weights in its work directory, so runs with multiple slides can download the same weights more than once. The embedding module includes the encoder software dependencies in its CPU and CUDA environments.
+ResNet50 A1 loads through timm. Other encoders use [LazySlide’s model registry](https://lazyslide.readthedocs.io/en/v0.13.0/avail_models.html). For gated weights, request access to the model and set the `HF_TOKEN` [Nextflow secret](https://docs.seqera.io/nextflow/secrets) for downloads.
 
 Registry keys supported by `--embedding_model`:
 
@@ -127,6 +125,28 @@ Registry keys supported by `--embedding_model`:
 - **Image branches of multimodal encoders** — `biomedclip`, `conceptclip`, `conch`, `conch_v1.5`, `keep`, `medsiglip`, `musk`, `omiclip`, `plip`, `quiltnet-b16`, `quiltnet-b16-pmb`, `quiltnet-b32`, `titan`.
 
 Set `--save_intermediates` to publish tile embeddings to `<OUTDIR>/05_embeddings/tiles/<sample>.<model>.embeddings.zarr`. Each store contains the tile geometries and a linked AnnData table named `<model>_tiles`. The table contains one row per tile, with a `tile_id` that identifies its geometry. Slides without eligible tiles produce a store with a tile count of zero.
+
+### Reusing tile encoder weights
+
+The pipeline downloads each [pinned tile encoder revision](../assets/model_requirements.json) once and shares its files across slides. This includes `resnet50`, `uni`, `uni2`, `virchow`, `virchow2`, `gigapath`, `gigapath-flash`, `h-optimus-0`, `h-optimus-1`, `h0-mini`, `mstar`, `path_orchestra` and all six `lunit-*` encoders. The two `lunit-dino-s8` variants share a checkpoint but apply different preprocessing. Other tile encoders still use LazySlide's online loaders and may download weights per slide.
+
+To save new downloads outside the analysis results, choose a directory accessible only to users allowed to use those weights.
+
+```bash
+nextflow run nf-core/histopathology -profile docker --input slides.csv --outdir results \
+    --embedding_model resnet50,lunit-bt --save_model_dir /shared/models
+```
+
+On subsequent runs, point `--model_dir` at the library. The pipeline reads `<model>/<revision>/` and checks the required filenames and byte sizes. A missing revision triggers a download. An incomplete directory produces an error. Use `--offline` to require local weights for every selected tile encoder, including those selected by learned slide methods.
+
+```bash
+nextflow run nf-core/histopathology -profile docker --input more-slides.csv --outdir more-results \
+    --embedding_model resnet50,lunit-bt --model_dir /shared/models --offline
+```
+
+Only the selected files enter each extraction task. Adding a sibling model or revision leaves existing extraction inputs unchanged for `-resume`. Keep the same input paths when resuming. Switching from downloaded files in the work directory to a saved copy changes their paths.
+
+Prepared tile encoders run without a Hugging Face token or network access during extraction. The pipeline option `--offline` covers tile encoder weights only. Other stages, including GrandQC, learned slide aggregation and cell annotation, can still require network access or credentials. Nextflow's separate `-offline` option controls Nextflow itself.
 
 ## Slide embeddings
 

@@ -209,6 +209,22 @@
                     "pattern": "^(none|(biomedclip|chief|conceptclip|conch|conch-madeleine|conch_v1\\.5|crisp|crown|ctranspath|genbio-pathfm|gigapath|gigapath-flash|gpfm|h-optimus-0|h-optimus-1|h0-mini|hibou-b|hibou-l|keep|lunit-bt|lunit-dino-s16|lunit-dino-s8|lunit-dino-s8-moozy|lunit-mocov2|lunit-swav|mascaret|medsiglip|midnight|mstar|musk|omiclip|open-midnight|path_orchestra|phaet|phikon|phikonv2|plip|quiltnet-b16|quiltnet-b16-pmb|quiltnet-b32|resnet50|rudolfv2|rudolfv2-b|rudolfv2-s|titan|uni|uni2|virchow|virchow2)(, *(biomedclip|chief|conceptclip|conch|conch-madeleine|conch_v1\\.5|crisp|crown|ctranspath|genbio-pathfm|gigapath|gigapath-flash|gpfm|h-optimus-0|h-optimus-1|h0-mini|hibou-b|hibou-l|keep|lunit-bt|lunit-dino-s16|lunit-dino-s8|lunit-dino-s8-moozy|lunit-mocov2|lunit-swav|mascaret|medsiglip|midnight|mstar|musk|omiclip|open-midnight|path_orchestra|phaet|phikon|phikonv2|plip|quiltnet-b16|quiltnet-b16-pmb|quiltnet-b32|resnet50|rudolfv2|rudolfv2-b|rudolfv2-s|titan|uni|uni2|virchow|virchow2))*)$",
                     "description": "Comma-separated tile encoders from the LazySlide model registry or resnet50. Use none to skip embedding extraction."
                 },
+                "model_dir": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "exists": true,
+                    "description": "Read prepared tile encoder weights from <model_dir>/<model>/<revision>/. Download missing revisions unless --offline is set."
+                },
+                "save_model_dir": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "description": "Copy newly downloaded tile encoder weights into a separate, reusable model library."
+                },
+                "offline": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Require prepared local weights for all selected tile encoders, including those required by slide encoders. Other pipeline stages can still need network access."
+                },
                 "embedding_batch_size": {
                     "type": "integer",
                     "minimum": 1,

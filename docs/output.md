@@ -118,6 +118,10 @@ Find per-slide scores in `03_segmentation/<sample>.segmentation_agreement.csv`. 
 
 Undefined scores appear as blank cells in the heatmaps and empty fields in the CSV.
 
+### Tile encoder weights
+
+For prepared encoders, the tile embedding fragment records the Hugging Face repository and pinned commit in `tile_embeddings.source.repo` and `tile_embeddings.source.revision`. Use `--save_model_dir` to export newly downloaded weights as `<model>/<revision>/` for [reuse across runs](usage.md#reusing-tile-encoder-weights). The default analysis outputs and `--save_intermediates` exclude weights.
+
 ### Slide embeddings
 
 Find one AnnData file per slide, tile encoder, and aggregation method in `05_embeddings/slides/<sample>.<tile_encoder>.<method>.slide_embedding.h5ad`. `X` contains one row for the slide. `uns['slide_embedding']` records the sample ID, tile encoder, method, and number of input tiles. `uns['tile_spec']` records the grid when tiles are available. A slide with no eligible tiles has zero rows and a tile count of zero.

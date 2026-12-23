@@ -1,0 +1,102 @@
+nextflow_function {
+    name "Plan local and remote tile encoder weights"
+    script "../../subworkflows/local/tile_embeddings/main.nf"
+    function "plan_tile_weights"
+    tag "pipeline"
+    tag "stub"
+
+    def registry = [
+        first: [repo: 'example/first', revision: 'a' * 40, gated: true, files: ['config.json': 2, 'weights.bin': 3]],
+        second: [repo: 'example/second', revision: 'b' * 40, gated: false, files: ['weights.bin': 1]],
+        shared: 'second',
+    ]
+
+    test("Reuse one local revision and fetch a shared checkpoint once") {
+        options "-stub-run"
+        when {
+            function {
+                """
+                def library = java.nio.file.Files.createTempDirectory('weights')
+                def source = java.nio.file.Files.createDirectories(library.resolve('first/' + 'a' * 40))
+                source.resolve('config.json').text = '{}'
+                source.resolve('weights.bin').text = 'abc'
+                source.resolve('extra').text = 'unrelated'
+                input[0] = ['first', 'second', 'shared', 'first', 'legacy']
+                input[1] = ${registry.inspect()}
+                input[2] = library
+                input[3] = false
+                """
+            }
+        }
+        then {
+            assert function.success
+            def plan = function.result
+            assert plan.downloads*.first()*.id == ['second']
+            assert plan.requested.second == ['second', 'shared']
+            assert plan.requested.first == ['first']
+            assert plan.available*.first() == ['first', 'legacy']
+            assert plan.available[0][2].collect { path(it).fileName.toString() }.sort() == ['config.json', 'weights.bin']
+            assert plan.available[1][2] == []
+        }
+    }
+
+    test("Require the pinned revision offline, even when another revision is available") {
+        options "-stub-run"
+        when {
+            function {
+                """
+                def library = java.nio.file.Files.createTempDirectory('weights')
+                java.nio.file.Files.createDirectories(library.resolve('first/' + 'b' * 40))
+                input[0] = ['first']
+                input[1] = ${registry.inspect()}
+                input[2] = library
+                input[3] = true
+                """
+            }
+        }
+        then {
+            assert function.failed
+            assert (function.stdout + function.stderr).join('\n').contains('first/' + 'a' * 40)
+        }
+    }
+
+    test("Reject incomplete local weights before scheduling downloads") {
+        options "-stub-run"
+        when {
+            function {
+                """
+                def library = java.nio.file.Files.createTempDirectory('weights')
+                def source = java.nio.file.Files.createDirectories(library.resolve('first/' + 'a' * 40))
+                source.resolve('config.json').text = '{}'
+                source.resolve('weights.bin').text = 'x'
+                input[0] = ['second', 'first']
+                input[1] = ${registry.inspect()}
+                input[2] = library
+                input[3] = false
+                """
+            }
+        }
+        then {
+            assert function.failed
+            assert (function.stdout + function.stderr).join('\n').contains('weights.bin (expected 3 bytes)')
+        }
+    }
+
+    test("Prevent online-only encoders from falling back to downloads offline") {
+        options "-stub-run"
+        when {
+            function {
+                """
+                input[0] = ['legacy']
+                input[1] = ${registry.inspect()}
+                input[2] = null
+                input[3] = true
+                """
+            }
+        }
+        then {
+            assert function.failed
+            assert (function.stdout + function.stderr).join('\n').contains('No prepared weights are defined for legacy')
+        }
+    }
+}

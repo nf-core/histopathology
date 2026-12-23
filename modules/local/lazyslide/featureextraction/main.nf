@@ -28,7 +28,7 @@ process LAZYSLIDE_FEATUREEXTRACTION {
 
     input:
     tuple val(meta), path(slide, stageAs: 'source.zarr'), path(tiles, stageAs: 'tiles.zarr')
-    tuple val(model), val(model_options)
+    tuple val(model), val(model_options), val(source), path(weights, stageAs: 'weights/*')
     val batch_size
 
     output:
@@ -51,6 +51,7 @@ process LAZYSLIDE_FEATUREEXTRACTION {
         error('Expected a positive embedding batch size.')
     }
     options_json = groovy.json.JsonOutput.toJson(model_options)
+    source_json = groovy.json.JsonOutput.toJson(source)
     template('lazyslide_featureextraction.py')
 
     stub:

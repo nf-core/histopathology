@@ -14,6 +14,160 @@
         "resnet50": { "tile_px": 224, "mpp": 0.5 },
         "titan": { "tile_px": 448, "mpp": 0.5 }
     },
+    "tile_weights": {
+        "gigapath-flash": {
+            "repo": "prov-gigapath/prov-gigapath-flash",
+            "revision": "685a3c816fb7bfd4fec697d7f1ed7da57f2e8e86",
+            "gated": true,
+            "files": {
+                "pytorch_model.bin": 86781083
+            }
+        },
+        "gigapath": {
+            "repo": "prov-gigapath/prov-gigapath",
+            "revision": "64f9e26c15019f2d4f6d9113c6822f88bb16b01b",
+            "gated": true,
+            "files": {
+                "config.json": 829,
+                "pytorch_model.bin": 4540023137
+            }
+        },
+        "h-optimus-0": {
+            "repo": "bioptimus/H-optimus-0",
+            "revision": "c0891d98f28e4c6554bae192a6ddd71751e0c03b",
+            "gated": true,
+            "files": {
+                "config.json": 447,
+                "pytorch_model.bin": 4539305018
+            }
+        },
+        "h-optimus-1": {
+            "repo": "bioptimus/H-optimus-1",
+            "revision": "73eae5560d9850d978f7289a1585a91a90dd7cf1",
+            "gated": true,
+            "files": {
+                "config.json": 452,
+                "model.safetensors": 4539151464
+            }
+        },
+        "h0-mini": {
+            "repo": "bioptimus/H0-mini",
+            "revision": "0a469f8b4cdadc5252c5c4537993ba4309beb59c",
+            "gated": true,
+            "files": {
+                "config.json": 832,
+                "model.safetensors": 342974184
+            }
+        },
+        "lunit-bt": {
+            "repo": "1aurent/resnet50.lunit_bt",
+            "revision": "4e7826a29fd337ad61c25bf7ae2259f675463c9a",
+            "gated": false,
+            "files": {
+                "config.json": 751,
+                "model.safetensors": 94273440
+            }
+        },
+        "lunit-dino-s16": {
+            "repo": "1aurent/vit_small_patch16_224.lunit_dino",
+            "revision": "5932f87eea1ef29723e62bf279cc4345f3a81622",
+            "gated": false,
+            "files": {
+                "config.json": 584,
+                "model.safetensors": 86676336
+            }
+        },
+        "lunit-dino-s8": {
+            "repo": "1aurent/vit_small_patch8_224.lunit_dino",
+            "revision": "c23bc01cfbe022bc1f2a8a9306125a07818e4eb4",
+            "gated": false,
+            "files": {
+                "config.json": 583,
+                "model.safetensors": 86694768
+            }
+        },
+        "lunit-dino-s8-moozy": "lunit-dino-s8",
+        "lunit-mocov2": {
+            "repo": "1aurent/resnet50.lunit_mocov2",
+            "revision": "080a130a96a0c21bf5e529dc045130bc1c7b6662",
+            "gated": false,
+            "files": {
+                "config.json": 755,
+                "model.safetensors": 94273440
+            }
+        },
+        "lunit-swav": {
+            "repo": "1aurent/resnet50.lunit_swav",
+            "revision": "0e0cb5876a1c3ce7d40c273a23b4888d8a2aede6",
+            "gated": false,
+            "files": {
+                "config.json": 753,
+                "model.safetensors": 94273440
+            }
+        },
+        "mstar": {
+            "repo": "Wangyh/mSTAR",
+            "revision": "162ae5da9897d4ff8b9a4c2daea175ae45012ef7",
+            "gated": true,
+            "files": {
+                "config.json": 830,
+                "model.safetensors": 1213435424
+            }
+        },
+        "path_orchestra": {
+            "repo": "AI4Pathology/PathOrchestra",
+            "revision": "8280b11a63919f25e4610f3315c2646b5f38bbb5",
+            "gated": true,
+            "files": {
+                "config.json": 409,
+                "pytorch_model.bin": 1213504021
+            }
+        },
+        "resnet50": {
+            "repo": "timm/resnet50.a1_in1k",
+            "revision": "767268603ca0cb0bfe326fa87277f19c419566ef",
+            "gated": false,
+            "files": {
+                "model.safetensors": 102469840
+            }
+        },
+        "uni": {
+            "repo": "MahmoodLab/uni",
+            "revision": "b55a5ec6cade1a39edfe6534189a9b8ca7a022f0",
+            "gated": true,
+            "files": {
+                "config.json": 686,
+                "pytorch_model.bin": 1213527781
+            }
+        },
+        "uni2": {
+            "repo": "MahmoodLab/UNI2-h",
+            "revision": "d517a8dd47902dd7c308b3c36f63bce47e7b9a43",
+            "gated": true,
+            "files": {
+                "config.json": 587,
+                "pytorch_model.bin": 2725669217
+            }
+        },
+        "virchow": {
+            "repo": "paige-ai/Virchow",
+            "revision": "19eebc84ae33e79f1b2d866e6ff90ae50e522f9a",
+            "gated": true,
+            "files": {
+                "config.json": 716,
+                "model.safetensors": 2524960072
+            }
+        },
+        "virchow2": {
+            "repo": "paige-ai/Virchow2",
+            "revision": "3158645804b69e3f3bc4439d4116edddf0840a72",
+            "gated": true,
+            "files": {
+                "config.json": 742,
+                "model.safetensors": 2525001112
+            }
+        }
+    },
     "slide_encoders": {
         "chief": { "tile_encoder": "chief", "tile_px": 256, "mpp": 1, "overlap": 0 },
         "madeleine": { "tile_encoder": "conch-madeleine", "tile_px": 256, "mpp": 1, "overlap": 0 },

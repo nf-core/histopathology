@@ -10,6 +10,7 @@ Initial release of nf-core/histopathology, created with the [nf-core](https://nf
 ### `Added`
 
 - [#7](https://github.com/nf-core/histopathology/issues/7) Resolve tile grids from a bundled model registry, share matching grids across stages, and record each grid in the slide metadata. Segmentation and tile embedding options now accept per-model grid overrides.
+- [#9](https://github.com/nf-core/histopathology/issues/9) Download each supported tile encoder revision once per run. Reuse saved weights with `--model_dir`, export new downloads with `--save_model_dir` and require local tile encoder weights with `--offline`.
 
 ### `Changed`
 
