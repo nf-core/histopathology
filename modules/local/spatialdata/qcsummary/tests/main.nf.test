@@ -61,10 +61,11 @@ nextflow_process {
                 script "../../../lazyslide/tiletissues/main.nf"
                 process {
                     """
-                    def masks = LAZYSLIDE_FINDTISSUES.out.mask
+                    def primary_masks = LAZYSLIDE_FINDTISSUES.out.mask
                         .filter { meta, mask, method -> method == 'otsu' }
                         .map { meta, mask, method -> [meta, mask] }
-                    input[0] = WSIDATA_INGEST.out.slide.join(masks)
+                    def slides_with_masks = WSIDATA_INGEST.out.slide.join(primary_masks)
+                    input[0] = slides_with_masks
                     input[1] = [[tile_px: 64, mpp: 0.5, overlap: 0.25, background_fraction: 0.3]]
                     """
                 }
@@ -75,10 +76,7 @@ nextflow_process {
                     """
                     def reference = java.nio.file.Files.createTempFile('stain-fit', '.json')
                     reference.toFile().text = '{"reference_sample":"reference","fit":{"method":"reinhard","mu":[8.5,0.2,0.1],"sigma":[0.25,0.08,0.06]}}'
-                    def masks = LAZYSLIDE_FINDTISSUES.out.mask
-                        .filter { meta, mask, method -> method == 'otsu' }
-                        .map { meta, mask, method -> [meta, mask] }
-                    input[0] = WSIDATA_INGEST.out.slide.join(masks)
+                    input[0] = slides_with_masks
                     input[1] = reference
                     input[2] = 'reinhard'
                     input[3] = false
